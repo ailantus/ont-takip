@@ -277,7 +277,7 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
     <section id="view-friends" class="view scroll">
       <div class="card yellow">
         <div style="font-size:18px;font-weight:900;">👥 Arkadaşlarınla Konum Paylaş</div>
-        <p style="margin:4px 0 0;font-size:13px;color:var(--gray);">Aynı oda kodunu kullanan arkadaşlar birbirini haritada görür; karta dokununca kişiyle sohbet açılır.</p>
+        <p style="margin:4px 0 0;font-size:13px;color:var(--gray);">Yalnızca kodunu girdiğin kişiyle arkadaş olursun; karta dokununca kişiyle sohbet açılır.</p>
       </div>
 
       <div class="card">
@@ -289,7 +289,7 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
           </div>
           <button class="btn green small" id="saveNameBtn" style="flex:0 0 auto;">Kaydet</button>
         </div>
-        <label class="flabel" style="margin-top:12px;">ODA KODUN</label>
+        <label class="flabel" style="margin-top:12px;">SENİN KODUN</label>
         <div class="codebox" id="codeBox">—</div>
         <div class="btn-row" style="margin-top:10px;">
           <button class="btn blue small" id="genCodeBtn">🎲 Yeni Kod</button>
@@ -310,12 +310,16 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
       </div>
 
       <div class="card">
-        <div style="font-size:16px;font-weight:700;">Arkadaşının koduna katıl</div>
+        <div style="font-size:16px;font-weight:700;">Kişi Ekle (onun kodunu gir)</div>
+        <p class="hint" style="margin-top:2px;">Yalnızca kodunu girdiğin kişi arkadaşın olur. Onun da senin kodunu girmesi gerekir.</p>
         <div style="display:flex;gap:10px;margin-top:8px;align-items:stretch;">
           <div style="flex:1;"><input type="text" id="joinCodeInput" placeholder="Örn: AB3K9PXQ" maxlength="16" style="text-transform:uppercase;"></div>
-          <button class="btn green" id="joinBtn" style="flex:0 0 auto;">Katıl</button>
+          <button class="btn green" id="joinBtn" style="flex:0 0 auto;">Ekle</button>
         </div>
       </div>
+
+      <div style="font-size:17px;font-weight:900;" id="subsTitle">Eklediğim Kodlar (0)</div>
+      <div id="subsList" style="display:flex;flex-direction:column;gap:10px;"></div>
 
       <div style="font-size:17px;font-weight:900;" id="friendsTitle">Arkadaşların (0)</div>
       <div id="friendList" style="display:flex;flex-direction:column;gap:14px;"></div>
@@ -452,7 +456,14 @@ function pinIcon(color, symbol){
 /* ================= Durum ================= */
 let myId = store.get("ont_id",""); if(!myId){ myId=uuid(); store.set("ont_id",myId); }
 let myName = store.get("ont_name","");
-let roomCode = store.get("ont_code","");
+let myCode = store.get("ont_my_code","");
+if(!myCode){
+  const alpha="ABCDEFGHJKMNPQRSTUVWXYZ23456789"; let s="";
+  for(let i=0;i<8;i++) s+=alpha[Math.floor(Math.random()*alpha.length)];
+  myCode=s.toLowerCase(); store.set("ont_my_code",myCode);
+}
+let subscriptions = store.get("ont_subs",[]);
+let peerCodes = store.get("ont_peer_codes",{});
 let sharing = store.get("ont_sharing",false)===true;
 let knownFriends = store.get("ont_friends",{}); // id -> friend
 let messages = store.get("ont_messages",[]);
@@ -913,11 +924,31 @@ $("historyList").addEventListener("click",e=>{
 $("histGoMapBtn").addEventListener("click",()=>switchView("map"));
 
 /* ================= Arkadaşlar + mesajlaşma ================= */
+const pairTopicCache=new Map();
+const subAborts={};
+const connectedCodes=new Set();
+async function sha256Hex(str){
+  if(window.crypto && crypto.subtle){
+    const buf=await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+    return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,"0")).join("");
+  }
+  let h1=0x811c9dc5,h2=0x01000193;
+  for(let i=0;i<str.length;i++){ h1^=str.charCodeAt(i); h1=Math.imul(h1,0x01000193)>>>0; h2=(h2+str.charCodeAt(i)*31)>>>0; }
+  return (h1>>>0).toString(16).padStart(8,"0")+(h2>>>0).toString(16).padStart(8,"0")+(((h1^h2)>>>0).toString(16)).padStart(8,"0");
+}
+async function pairTopic(a,b){
+  const key=[String(a).toLowerCase(),String(b).toLowerCase()].sort().join(":");
+  if(pairTopicCache.has(key)) return pairTopicCache.get(key);
+  const hex=(await sha256Hex(key)).slice(0,24);
+  const t="onttakip-p-"+hex;
+  pairTopicCache.set(key,t);
+  return t;
+}
 const Friends={
-  topic(){ return "onttakip-"+roomCode; },
   savePrefs(){
-    store.set("ont_name",myName); store.set("ont_code",roomCode); store.set("ont_sharing",sharing);
+    store.set("ont_name",myName); store.set("ont_my_code",myCode); store.set("ont_subs",subscriptions); store.set("ont_sharing",sharing);
   },
+  savePeerCodes(){ store.set("ont_peer_codes",peerCodes); },
   saveKnown(){ store.set("ont_friends",knownFriends); },
   saveMessages(){ store.set("ont_messages",messages.slice(-100)); },
   unreadTotal(){ return messages.filter(m=>!m.mine&&!m.read).length; },
@@ -928,14 +959,49 @@ const Friends={
     for(let i=0;i<8;i++) s+=alpha[Math.floor(Math.random()*alpha.length)];
     return s.toLowerCase();
   },
-  setCode(code){
-    const n=this.normalize(code);
-    roomCode=n; this.savePrefs();
-    $("codeBox").textContent=n?n.toUpperCase():"—";
+  regenerateMyCode(){
+    Object.keys(subAborts).forEach(c=>{ try{subAborts[c].abort();}catch(e){} delete subAborts[c]; });
+    connectedCodes.clear(); connected=false;
+    pairTopicCache.clear();
+    const alpha="ABCDEFGHJKMNPQRSTUVWXYZ23456789"; let s="";
+    for(let i=0;i<8;i++) s+=alpha[Math.floor(Math.random()*alpha.length)];
+    myCode=s.toLowerCase();
+    store.set("ont_my_code",myCode);
     lastPub={t:0,lat:0,lon:0};
-    if(abortSub) abortSub.abort();
-    if(sharing&&n){ this.startNet(); this.publishForce(); }
+    $("codeBox").textContent=myCode.toUpperCase();
+    if(sharing){ subscriptions.forEach(c=>this.startSub(c)); this.publishForce(); }
     this.updateShareUI();
+    return myCode;
+  },
+  addSubscription(raw){
+    const n=this.normalize(raw);
+    if(n.length<4) return "Geçerli bir kod girin (en az 4 karakter)";
+    if(n===myCode) return "Bu senin kendi kodun 📍";
+    if(subscriptions.includes(n)) return "Bu kişi zaten ekli 👥";
+    subscriptions.push(n);
+    store.set("ont_subs",subscriptions);
+    if(sharing){ this.startSub(n); this.publishForce(); }
+    renderSubs(); this.updateShareUI();
+    return null;
+  },
+  removeSubscription(code){
+    const c=this.normalize(code);
+    if(subAborts[c]){ try{subAborts[c].abort();}catch(e){} delete subAborts[c]; }
+    connectedCodes.delete(c); connected=connectedCodes.size>0;
+    subscriptions=subscriptions.filter(x=>x!==c);
+    store.set("ont_subs",subscriptions);
+    const linked=Object.values(knownFriends).find(f=>f.code===c);
+    if(linked){
+      delete knownFriends[linked.id];
+      messages=messages.filter(m=>m.peerId!==linked.id);
+      if(openPeerId===linked.id){ openPeerId=null; switchView("friends"); }
+    }
+    Object.keys(peerCodes).filter(k=>peerCodes[k]===c).forEach(k=>{
+      delete peerCodes[k];
+      messages=messages.filter(m=>m.peerId!==k);
+    });
+    this.saveKnown(); this.saveMessages(); this.savePeerCodes();
+    renderFriendPins(); renderFriendsList(); renderSubs(); updateBadges(); updateChip(); this.updateShareUI();
   },
   setSharing(on){
     sharing=on; this.savePrefs();
@@ -945,27 +1011,30 @@ const Friends={
   },
   updateShareUI(){
     $("shareToggle").checked=sharing;
-    $("codeBox").textContent=roomCode?roomCode.toUpperCase():"—";
+    $("codeBox").textContent=myCode?myCode.toUpperCase():"—";
     const st=$("shareStatus");
-    if(sharing&&roomCode&&connected) st.textContent="🟢 Bağlı — arkadaşların seni görüyor";
-    else if(sharing&&roomCode) st.textContent="🟡 Bağlanılıyor…";
-    else if(sharing) st.textContent="⚪ Kod gerekli";
+    if(sharing&&subscriptions.length&&connected) st.textContent="🟢 Bağlı — arkadaşların seni görüyor";
+    else if(sharing&&subscriptions.length) st.textContent="🟡 Bağlanılıyor…";
+    else if(sharing) st.textContent="⚪ Önce bir kişinin kodunu ekleyin";
     else st.textContent="⚪ Paylaşım kapalı";
   },
   startNet(){
-    if(!roomCode) return;
-    this.subscribeLoop();
+    subscriptions.forEach(c=>this.startSub(c));
     if(heartbeatTimer) clearInterval(heartbeatTimer);
     heartbeatTimer=setInterval(()=>{ if(sharing) this.publishForce(); },30000);
   },
   stopNet(){
-    connected=false;
-    if(subscribeAbort) subscribeAbort.abort();
+    Object.keys(subAborts).forEach(c=>{ try{subAborts[c].abort();}catch(e){} delete subAborts[c]; });
+    connectedCodes.clear(); connected=false;
     if(heartbeatTimer){ clearInterval(heartbeatTimer); heartbeatTimer=null; }
     this.updateShareUI();
   },
+  startSub(code){
+    if(subAborts[code]) return;
+    this.subscribeLoop(code);
+  },
   maybePublish(p){
-    if(!sharing||!roomCode) return;
+    if(!sharing||!subscriptions.length) return;
     const now=Date.now();
     const moved=lastPub.t?haversine(lastPub.lat,lastPub.lon,p.lat,p.lon):Infinity;
     if(now-lastPub.t<10000 && moved<25) return;
@@ -973,40 +1042,47 @@ const Friends={
     this.publishLocation(p);
   },
   publishForce(){
-    if(!sharing||!roomCode||!currentLoc) return;
+    if(!sharing||!subscriptions.length||!currentLoc) return;
     lastPub={t:Date.now(),lat:currentLoc.lat,lon:currentLoc.lon};
     this.publishLocation(currentLoc);
   },
-  publishLocation(p){
-    const payload={app:"onttakip-friend-v1",kind:"location",id:myId,name:myDisplayName(),lat:p.lat,lon:p.lon,acc:p.acc,ts:Date.now(),tracking:tracking&&!paused};
-    this.post(payload);
+  async publishLocation(p){
+    const payload={app:"onttakip-friend-v1",kind:"location",id:myId,from:myCode,name:myDisplayName(),lat:p.lat,lon:p.lon,acc:p.acc,ts:Date.now(),tracking:tracking&&!paused};
+    for(const code of subscriptions.slice()){
+      const t=await pairTopic(myCode,code);
+      this.postTo(t,payload);
+    }
   },
   sendChat(text,toPeer){
     const clean=text.trim().slice(0,500);
-    if(!clean||!roomCode||!toPeer) return;
+    if(!clean||!toPeer) return;
+    const peerCode=((knownFriends[toPeer]&&knownFriends[toPeer].code)||peerCodes[toPeer]||"");
+    if(!peerCode) return;
     const msg={senderId:myId,senderName:myDisplayName(),text:clean,tsMs:Date.now(),mine:true,peerId:toPeer,read:true};
     messages.push(msg); if(messages.length>200) messages=messages.slice(-200);
     this.saveMessages();
-    this.post({app:"onttakip-friend-v1",kind:"chat",id:myId,to:toPeer,name:myDisplayName(),text:clean,ts:msg.tsMs});
+    const payload={app:"onttakip-friend-v1",kind:"chat",id:myId,from:myCode,to:toPeer,name:myDisplayName(),text:clean,ts:msg.tsMs};
+    pairTopic(myCode,peerCode).then(t=>this.postTo(t,payload)).catch(()=>{});
     renderChat();
   },
-  post(payload){
+  postTo(topic,payload){
     try{
-      fetch(`https://ntfy.sh/${this.topic()}`,{
+      fetch(`https://ntfy.sh/${topic}`,{
         method:"POST",
         headers:{"Content-Type":"application/json"},
         body:JSON.stringify(payload)
       }).catch(()=>{});
     }catch(e){}
   },
-  async subscribeLoop(){
-    if(subscribeAbort) subscribeAbort.abort();
-    const ac=new AbortController(); subscribeAbort=ac;
-    while(sharing&&roomCode){
+  async subscribeLoop(code){
+    const ac=new AbortController(); subAborts[code]=ac;
+    while(sharing&&subscriptions.includes(code)&&!ac.signal.aborted){
       try{
-        const resp=await fetch(`https://ntfy.sh/${this.topic()}/json`,{signal:ac.signal,headers:{"Accept":"application/json"}});
+        const topic=await pairTopic(myCode,code);
+        if(ac.signal.aborted) break;
+        const resp=await fetch(`https://ntfy.sh/${topic}/json`,{signal:ac.signal,headers:{"Accept":"application/json"}});
         if(!resp.ok||!resp.body) throw new Error("bad response");
-        connected=true; this.updateShareUI();
+        connectedCodes.add(code); connected=true; this.updateShareUI();
         const reader=resp.body.getReader();
         const dec=new TextDecoder();
         let buf="";
@@ -1017,24 +1093,27 @@ const Friends={
           let idx;
           while((idx=buf.indexOf("\n"))>=0){
             const line=buf.slice(0,idx).trim(); buf=buf.slice(idx+1);
-            if(line) this.handleLine(line);
+            if(line) this.handleLine(line,code);
           }
         }
       }catch(e){
-        if(ac.signal.aborted) return;
+        if(ac.signal.aborted) break;
       }
-      connected=false; this.updateShareUI();
-      if(!sharing||!roomCode||ac.signal.aborted) break;
+      connectedCodes.delete(code); connected=connectedCodes.size>0; this.updateShareUI();
+      if(!sharing||!subscriptions.includes(code)||ac.signal.aborted) break;
       await new Promise(r=>setTimeout(r,3000));
     }
+    delete subAborts[code];
+    connectedCodes.delete(code); connected=connectedCodes.size>0; this.updateShareUI();
   },
-  handleLine(line){
+  handleLine(line,sourceCode){
     let outer; try{ outer=JSON.parse(line); }catch(e){ return; }
     if(outer.event!=="message") return;
     let inner; try{ inner=JSON.parse(outer.message); }catch(e){ return; }
     if(!inner||inner.app!=="onttakip-friend-v1") return;
     const sender=inner.id||"";
     if(!sender||sender===myId) return;
+    peerCodes[sender]=sourceCode; this.savePeerCodes();
     if(inner.kind==="chat"){
       const to=inner.to||"";
       if(to&&to!==myId) return;
@@ -1052,7 +1131,7 @@ const Friends={
     }
     // konum
     if(inner.lat==null||inner.lon==null) return;
-    const f={id:sender,name:inner.name||"Arkadaş",lat:Number(inner.lat),lon:Number(inner.lon),acc:(inner.acc!=null?Number(inner.acc):-1),tsMs:inner.ts||Date.now(),receivedMs:Date.now()};
+    const f={id:sender,name:inner.name||"Arkadaş",lat:Number(inner.lat),lon:Number(inner.lon),acc:(inner.acc!=null?Number(inner.acc):-1),tsMs:inner.ts||Date.now(),receivedMs:Date.now(),code:sourceCode};
     knownFriends[sender]=f;
     this.saveKnown();
     renderFriendPins(); renderFriendsList(); updateChip();
@@ -1063,9 +1142,12 @@ const Friends={
     if(changed){ this.saveMessages(); updateBadges(); renderFriendsList(); }
   },
   removeFriend(id){
+    const code=((knownFriends[id]&&knownFriends[id].code)||peerCodes[id]||"");
+    if(code){ this.removeSubscription(code); return; }
     delete knownFriends[id];
+    delete peerCodes[id];
     messages=messages.filter(m=>m.peerId!==id);
-    this.saveKnown(); this.saveMessages();
+    this.saveKnown(); this.saveMessages(); this.savePeerCodes();
     renderFriendPins(); renderFriendsList(); updateBadges(); updateChip();
     if(openPeerId===id){ openPeerId=null; switchView("friends"); }
   }
@@ -1129,6 +1211,35 @@ function notifyNewMessage(msg){
 document.addEventListener("pointerdown",()=>{ requestNotifPermission(); },{once:true});
 
 /* Arkadaş listesi */
+function renderSubs(){
+  $("subsTitle").textContent=`Eklediğim Kodlar (${subscriptions.length})`;
+  const box=$("subsList"); box.innerHTML="";
+  if(!subscriptions.length){
+    box.innerHTML=`<p class="hint">Henüz kişi eklemedin. Yukarıdan arkadaşının kodunu gir.</p>`;
+    return;
+  }
+  subscriptions.forEach(code=>{
+    const linked=Object.values(knownFriends).find(f=>f.code===code);
+    const card=document.createElement("div");
+    card.className="card";
+    card.style.padding="12px 14px";
+    card.innerHTML=`<div style="display:flex;align-items:center;gap:10px;">
+      <div style="flex:1;min-width:0;">
+        <div style="font-family:ui-monospace,monospace;font-weight:900;font-size:16px;">${code.toUpperCase()}</div>
+        <div style="font-size:12px;color:var(--gray);">${linked?`🟢 ${escapeHtml(linked.name)} bağlı`:"⏳ Bekleniyor — kişi de senin kodunu girince görünür"}</div>
+      </div>
+      <button class="btn coral small" data-sact="rm" data-code="${code}" style="flex:0 0 auto;">Kaldır</button>
+    </div>`;
+    box.appendChild(card);
+  });
+}
+$("subsList").addEventListener("click",e=>{
+  const b=e.target.closest("[data-sact]"); if(!b) return;
+  if(b.dataset.sact==="rm"){
+    Friends.removeSubscription(b.dataset.code);
+    toast("Kod kaldırıldı");
+  }
+});
 function renderFriendsList(){
   const list=Object.values(knownFriends).sort((a,b)=>a.name.localeCompare(b.name,"tr"));
   $("friendsTitle").textContent=`Arkadaşların (${list.length})`;
@@ -1253,7 +1364,7 @@ function sendCurrentChat(){
   const input=$("chatInput");
   const text=input.value.trim();
   if(!text) return;
-  if(!roomCode||!sharing){ toast("Önce oda koduna katılın ve paylaşımı açın"); return; }
+  if(!subscriptions.length||!sharing){ toast("Önce bir kişinin kodunu ekleyin ve paylaşımı açın"); return; }
   Friends.sendChat(text,openPeerId);
   input.value="";
   renderChat();
@@ -1277,47 +1388,47 @@ $("nameInput").addEventListener("input",e=>{
   $("myAvatar").textContent=(e.target.value.trim().charAt(0).toUpperCase()||"?");
 });
 $("genCodeBtn").addEventListener("click",()=>{
-  const code=Friends.generateCode();
-  Friends.setCode(code);
-  toast("Yeni kod: "+code.toUpperCase());
-  if(sharing) Friends.publishForce();
+  const code=Friends.regenerateMyCode();
+  toast("Yeni kodun: "+code.toUpperCase()+" — arkadaşlarına gönder!");
 });
 $("copyCodeBtn").addEventListener("click",async()=>{
-  if(!roomCode){ toast("Önce kod üretin"); return; }
-  try{ await navigator.clipboard.writeText(roomCode.toUpperCase()); toast("Kod kopyalandı 📋"); }
-  catch(e){ prompt("Kod:",roomCode.toUpperCase()); }
+  if(!myCode){ toast("Kod henüz hazır değil"); return; }
+  try{ await navigator.clipboard.writeText(myCode.toUpperCase()); toast("Kod kopyalandı 📋"); }
+  catch(e){ prompt("Kod:",myCode.toUpperCase()); }
 });
 $("shareCodeBtn").addEventListener("click",()=>{
-  if(!roomCode){ toast("Önce kod üretin"); return; }
-  const s=buildCodeShare(roomCode,myName); openShare(s[0],s[1]);
+  if(!myCode){ toast("Kod henüz hazır değil"); return; }
+  const s=buildCodeShare(myCode,myName); openShare(s[0],s[1]);
 });
 $("shareToggle").addEventListener("change",e=>{
   const on=e.target.checked;
-  if(on&&!roomCode){
+  if(on&&!subscriptions.length){
     e.target.checked=false;
-    toast("Önce oda kodu üretin ya da bir koda katılın"); return;
+    toast("Önce bir kişinin kodunu girip ekleyin"); return;
   }
   Friends.setSharing(on);
   if(on) toast("📍 Paylaşım açıldı");
 });
 $("joinBtn").addEventListener("click",()=>{
-  const code=Friends.normalize($("joinCodeInput").value);
-  if(code.length<4){ toast("Geçerli bir kod girin (en az 4 karakter)"); return; }
-  Friends.setCode(code);
-  Friends.setSharing(true);
-  toast("✓ Koda katıldın: "+code.toUpperCase());
+  const err=Friends.addSubscription($("joinCodeInput").value);
+  if(err){ toast(err); return; }
+  if(!sharing) Friends.setSharing(true);
+  toast("✓ Eklendi: "+$("joinCodeInput").value.trim().toUpperCase()+" — kişi de senin kodunu girince birbirinizi görürsünüz");
+  $("joinCodeInput").value="";
 });
 
 /* ================= Başlatma ================= */
 function init(){
+  subscriptions=[...new Set((subscriptions||[]).map(c=>Friends.normalize(c)).filter(c=>c&&c!==myCode))];
+  store.set("ont_subs",subscriptions);
   $("nameInput").value=myName;
   refreshMyAvatar();
-  $("codeBox").textContent=roomCode?roomCode.toUpperCase():"—";
+  $("codeBox").textContent=myCode?myCode.toUpperCase():"—";
   $("shareToggle").checked=sharing;
   Friends.updateShareUI();
-  renderTrackBtns(); renderHistory(); renderFriendsList(); renderFriendPins(); updateBadges();
+  renderTrackBtns(); renderHistory(); renderFriendsList(); renderSubs(); renderFriendPins(); updateBadges();
   startWatch();
-  if(sharing&&roomCode){ Friends.startNet(); }
+  if(sharing&&subscriptions.length){ Friends.startNet(); }
   setInterval(()=>{
     renderTrackBtnsLight();
     if(openPeerId) renderChat();
