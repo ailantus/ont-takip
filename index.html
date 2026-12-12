@@ -118,7 +118,10 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
   background:#fff; border:2px solid var(--ink); border-radius:20px; padding:10px;
   box-shadow:4px 5px 0 #2b2b2b26;
 }
+#panelCollapsed{display:flex; align-items:center; gap:8px;}
+#miniStats{flex:1; min-width:0; font-weight:700; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 #viewDate{display:none; font-size:14px; font-weight:700; margin-bottom:8px;}
+.period-btn.active{background:var(--yellow);}
 .stats{display:grid; grid-template-columns:repeat(4,1fr); gap:8px;}
 .stat{
   border:2px solid var(--ink); border-radius:14px; background:#fff; padding:5px 2px;
@@ -267,6 +270,16 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
           <button class="btn green" id="permBtn" style="width:100%">📍 Konumu Tekrar Dene</button>
         </div>
         <div id="panel">
+          <div id="panelCollapsed">
+            <span id="miniStats">📏 0 m • ⏱ 00:00 • 👣 0 adım</span>
+            <button class="btn green small" id="miniMainBtn" style="flex:0 0 auto;">▶ Başlat</button>
+            <button class="btn yellow small" id="expandBtn" style="flex:0 0 auto;width:48px;font-size:16px;" title="Paneli aç">▴</button>
+          </div>
+          <div id="panelBody" style="display:none;">
+          <div style="display:flex;align-items:center;margin-bottom:8px;">
+            <span style="flex:1;font-weight:700;font-size:15px;">🎛 Kontrol Paneli</span>
+            <button class="btn small" id="collapseBtn" style="min-height:36px;">▾ Gizle</button>
+          </div>
           <div id="viewDate"></div>
           <div class="stats">
             <div class="stat" id="statDistCard"><div class="sl">MESAFE</div><div class="sv" id="stDist">0 m</div></div>
@@ -279,6 +292,7 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
           <div class="info-row">
             <span id="infoText">GPS bekleniyor…</span>
             <button id="clearBtn">Temizle ✕</button>
+          </div>
           </div>
         </div>
       </div>
@@ -318,6 +332,16 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
           <label class="switch"><input type="checkbox" id="shareToggle"><span class="tk"></span></label>
         </div>
         <p class="hint">Paylaşım açıkken konumun (10 sn'de bir / hareket edince) arkadaşlarına yayınlanır. Aynı kod Android uygulaması ile de çalışır.</p>
+      </div>
+
+      <div class="card yellow">
+        <div style="font-size:17px;font-weight:900;">🏆 Adım Yarışı</div>
+        <div class="btn-row" style="margin-top:8px;">
+          <button class="btn small period-btn active" data-period="0">Günlük</button>
+          <button class="btn small period-btn" data-period="1">Haftalık</button>
+          <button class="btn small period-btn" data-period="2">Aylık</button>
+        </div>
+        <div id="leaderList" style="margin-top:10px;display:flex;flex-direction:column;gap:10px;"></div>
       </div>
 
       <div class="card">
@@ -479,6 +503,8 @@ let tracks = store.get("ont_tracks",[]);
 let currentLoc = null, firstFix = false;
 let tracking=false, paused=false, points=[], distance=0, startedAt=0, pausedAccumMs=0, pausedAt=0;
 let steps=0, lastSpeedKmh=0, viewingTrack=null, justSaved=false, followMe=true, permDenied=false;
+let stepDaily = store.get("ont_steps_daily",{});
+let panelExpanded=false, leaderPeriod=0;
 let openPeerId=null, connected=false;
 let lastPub={t:0,lat:0,lon:0};
 let subscribeAbort=null, heartbeatTimer=null;
@@ -547,7 +573,7 @@ function switchView(name){
 document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{
   openPeerId=null;
   switchView(b.dataset.tab);
-  if(b.dataset.tab==="friends") renderFriendsList();
+  if(b.dataset.tab==="friends"){ renderFriendsList(); renderLeaderboard(); }
   if(b.dataset.tab==="history") renderHistory();
   if(b.dataset.tab==="map"){ refreshRoutePins(); }
 }));
@@ -576,6 +602,10 @@ function updateStats(){
     $("stAvg").textContent=fmtSpeed(avgSpeedKmh());
   }
   $("statDistCard").classList.toggle("hot", tracking&&!viewingTrack);
+  $("miniStats").textContent = viewingTrack
+    ? `📏 ${fmtDist(viewingTrack.distanceMeters)} • 👣 ${fmtSteps(viewingTrack.steps)} adım`
+    : `📏 ${fmtDist(distance)} • ⏱ ${fmtDur(elapsedMs())} • 👣 ${fmtSteps(steps)} adım`;
+  syncMiniBtn();
   updateChip(); updateInfo();
 }
 function updateChip(){
@@ -733,12 +763,61 @@ $("permBtn").addEventListener("click",()=>{ permDenied=false; startWatch(); toas
 /* Adım sayacı (cihaz hareketi) */
 let motionAdded=false, lastStepAt=0;
 function onMotion(e){
-  if(!tracking||paused) return;
   const a=e.accelerationIncludingGravity; if(!a) return;
   const mag=Math.hypot(a.x||0,a.y||0,a.z||0);
   const now=Date.now();
-  if(mag>12 && now-lastStepAt>280){ steps++; lastStepAt=now; updateInfo(); }
+  if(mag>12 && now-lastStepAt>280){
+    lastStepAt=now;
+    addStepToday(1);
+    if(tracking&&!paused){ steps++; updateInfo(); }
+    if($("view-friends").classList.contains("active")) renderLeaderboard();
+  }
 }
+function stepKey(ts){
+  const d=new Date(ts||Date.now());
+  return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
+function addStepToday(n){
+  if(n<=0) return;
+  const k=stepKey();
+  stepDaily[k]=(stepDaily[k]||0)+n;
+  const cutoff=stepKey(Date.now()-89*86400000);
+  Object.keys(stepDaily).forEach(key=>{ if(key<cutoff) delete stepDaily[key]; });
+  store.set("ont_steps_daily",stepDaily);
+}
+function stepTotals(){
+  const today=stepKey(), wcut=stepKey(Date.now()-6*86400000), mcut=stepKey(Date.now()-29*86400000);
+  let t=0,w=0,mo=0;
+  Object.keys(stepDaily).forEach(k=>{
+    if(k===today) t+=stepDaily[k];
+    if(k>=wcut) w+=stepDaily[k];
+    if(k>=mcut) mo+=stepDaily[k];
+  });
+  return [t,w,mo];
+}
+function setPanelExpanded(on){
+  panelExpanded=on;
+  $("panelBody").style.display=on?"":"none";
+  $("panelCollapsed").style.display=on?"none":"";
+  setTimeout(()=>{ try{ map.invalidateSize(); }catch(e){} },60);
+}
+function syncMiniBtn(){
+  const mm=$("miniMainBtn"); if(!mm) return;
+  if(viewingTrack){ mm.textContent="🗺 Canlı"; mm.className="btn blue small"; mm.dataset.mini="back"; }
+  else if(tracking&&paused){ mm.textContent="▶ Devam Et"; mm.className="btn green small"; mm.dataset.mini="resume"; }
+  else if(tracking){ mm.textContent="⏸ Duraklat"; mm.className="btn small"; mm.dataset.mini="pause"; }
+  else { mm.textContent="▶ Başlat"; mm.className="btn green small"; mm.dataset.mini="start"; }
+  mm.style.flex="0 0 auto";
+}
+$("expandBtn").addEventListener("click",()=>setPanelExpanded(true));
+$("collapseBtn").addEventListener("click",()=>setPanelExpanded(false));
+$("miniMainBtn").addEventListener("click",()=>{
+  const act=$("miniMainBtn").dataset.mini;
+  if(act==="start") startTracking();
+  else if(act==="pause") pauseTracking();
+  else if(act==="resume") resumeTracking();
+  else if(act==="back"){ viewingTrack=null; setRouteLines(); refreshRoutePins(); renderTrackBtns(); }
+});
 function addMotion(){
   if(motionAdded) return; motionAdded=true;
   window.addEventListener("devicemotion",onMotion);
@@ -912,7 +991,7 @@ $("historyList").addEventListener("click",e=>{
   const id=b.dataset.id, act=b.dataset.hact;
   const track=tracks.find(t=>t.id===id);
   if(act==="show"&&track){
-    viewingTrack=track; justSaved=false;
+    viewingTrack=track; justSaved=false; setPanelExpanded(true);
     points=track.points.map(p=>({lat:p.lat,lon:p.lon,t:p.t,speed:p.speed,acc:p.acc}));
     setRouteLines(); refreshRoutePins(); renderTrackBtns();
     switchView("map");
@@ -1013,7 +1092,7 @@ const Friends={
   },
   setSharing(on){
     sharing=on; this.savePrefs();
-    if(on){ this.startNet(); this.publishForce(); requestNotifPermission(); }
+    if(on){ this.startNet(); this.publishForce(); requestNotifPermission(); requestMotion(); }
     else this.stopNet();
     this.updateShareUI();
   },
@@ -1055,7 +1134,8 @@ const Friends={
     this.publishLocation(currentLoc);
   },
   async publishLocation(p){
-    const payload={app:"onttakip-friend-v1",kind:"location",id:myId,from:myCode,name:myDisplayName(),lat:p.lat,lon:p.lon,acc:p.acc,ts:Date.now(),tracking:tracking&&!paused};
+    const st=stepTotals();
+    const payload={app:"onttakip-friend-v1",kind:"location",id:myId,from:myCode,name:myDisplayName(),lat:p.lat,lon:p.lon,acc:p.acc,ts:Date.now(),tracking:tracking&&!paused,stepsToday:st[0],stepsWeek:st[1],stepsMonth:st[2]};
     for(const code of subscriptions.slice()){
       const t=await pairTopic(myCode,code);
       this.postTo(t,payload);
@@ -1142,10 +1222,10 @@ const Friends={
     }
     // konum
     if(inner.lat==null||inner.lon==null) return;
-    const f={id:sender,name:inner.name||"Arkadaş",lat:Number(inner.lat),lon:Number(inner.lon),acc:(inner.acc!=null?Number(inner.acc):-1),tsMs:inner.ts||Date.now(),receivedMs:Date.now(),code:sourceCode};
+    const f={id:sender,name:inner.name||"Arkadaş",lat:Number(inner.lat),lon:Number(inner.lon),acc:(inner.acc!=null?Number(inner.acc):-1),tsMs:inner.ts||Date.now(),receivedMs:Date.now(),code:sourceCode,stepsToday:Number(inner.stepsToday||0),stepsWeek:Number(inner.stepsWeek||0),stepsMonth:Number(inner.stepsMonth||0)};
     knownFriends[sender]=f;
     this.saveKnown();
-    renderFriendPins(); renderFriendsList(); updateChip();
+    renderFriendPins(); renderFriendsList(); renderLeaderboard(); updateChip();
   },
   markPeerRead(peer){
     let changed=false;
@@ -1222,6 +1302,36 @@ function notifyNewMessage(msg){
 document.addEventListener("pointerdown",()=>{ requestNotifPermission(); },{once:true});
 
 /* Arkadaş listesi */
+function renderLeaderboard(){
+  document.querySelectorAll(".period-btn").forEach(b=>b.classList.toggle("active", +b.dataset.period===leaderPeriod));
+  const totals=stepTotals();
+  const entries=[{id:null,name:myDisplayName()+" (sen)",steps:totals[leaderPeriod],color:"#4D96FF"}]
+    .concat(Object.values(knownFriends).map(f=>({id:f.id,name:f.name,steps:[f.stepsToday||0,f.stepsWeek||0,f.stepsMonth||0][leaderPeriod],color:colorForId(f.id)})));
+  entries.sort((a,b)=>b.steps-a.steps);
+  const max=entries.reduce((m,e)=>Math.max(m,e.steps),0);
+  const box=$("leaderList"); if(!box) return;
+  if(max<=0){
+    box.innerHTML=`<p class="hint">Henüz adım verisi yok — yürüyüş takibi başlatın; arkadaş ekleyince yarış başlar. 👣</p>`;
+    return;
+  }
+  const medals=["#FFD700","#D9D9D9","#E8A87C"];
+  box.innerHTML=entries.map((e,i)=>{
+    const pct=max>0?Math.round(e.steps/max*100):0;
+    const medal=medals[i]||"#FFFFFF";
+    const initial=(e.name||"?").trim().charAt(0).toUpperCase();
+    return `<div style="display:flex;align-items:center;gap:8px;">
+      <div style="width:30px;height:30px;flex:0 0 auto;border-radius:50%;border:2px solid var(--ink);background:${medal};display:flex;align-items:center;justify-content:center;font-weight:900;font-size:13px;">${i+1}</div>
+      <div class="avatar" style="background:${e.color};width:36px;height:36px;font-size:17px;">${escapeHtml(initial)}</div>
+      <div style="flex:1;min-width:0;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span style="flex:1;min-width:0;font-weight:700;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(e.name)}</span>
+          <span style="font-weight:900;font-size:14px;">${fmtSteps(e.steps)} adım</span>
+        </div>
+        <div style="height:8px;border-radius:999px;background:#E8D9B0;margin-top:3px;overflow:hidden;"><div style="height:100%;width:${pct}%;background:${e.id?e.color:"#3ECF8E"};border-radius:999px;"></div></div>
+      </div>
+    </div>`;
+  }).join("");
+}
 function renderFriendsList(){
   const list=Object.values(knownFriends).sort((a,b)=>a.name.localeCompare(b.name,"tr"));
   const pending=subscriptions.filter(code=>!list.some(f=>f.code===code));
@@ -1437,9 +1547,10 @@ function init(){
   $("codeBox").textContent=myCode?myCode.toUpperCase():"—";
   $("shareToggle").checked=sharing;
   Friends.updateShareUI();
-  renderTrackBtns(); renderHistory(); renderFriendsList(); renderFriendPins(); updateBadges();
+  renderTrackBtns(); renderHistory(); renderFriendsList(); renderLeaderboard(); renderFriendPins(); updateBadges();
+  document.querySelectorAll(".period-btn").forEach(b=>b.addEventListener("click",()=>{ leaderPeriod=+b.dataset.period; renderLeaderboard(); }));
   startWatch();
-  if(sharing&&subscriptions.length){ Friends.startNet(); }
+  if(sharing&&subscriptions.length){ Friends.startNet(); requestMotion(); }
   setInterval(()=>{
     renderTrackBtnsLight();
     if(openPeerId) renderChat();
