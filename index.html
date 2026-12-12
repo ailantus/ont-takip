@@ -239,6 +239,7 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
         <h1>ONT TAKİP</h1>
         <p class="subtitle">Yürüyüşünü karala, rotan kalsın! ✦</p>
       </div>
+      <button class="btn small yellow" id="accountBtn" style="margin-left:auto;flex:0 0 auto;">👤 Giriş</button>
     </div>
     <div class="squiggle"></div>
   </header>
@@ -395,6 +396,31 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
       </div>
     </section>
   </main>
+</div>
+
+<!-- Hesap penceresi (InfinityFree sunucusu) -->
+<div class="modal-bg" id="accountModal">
+  <div class="card modal-card">
+    <div id="accTitle" style="font-size:20px;font-weight:900;">👤 Giriş Yap</div>
+    <p class="hint" id="accStatus" style="margin-top:4px;">Yerel mod — giriş yaparsanız bilgileriniz InfinityFree sunucusunda saklanır.</p>
+    <div id="accNameWrap" style="display:none;">
+      <label class="flabel" for="accName" style="margin-top:10px;">Adınız</label>
+      <input type="text" id="accName" maxlength="24" placeholder="örn: Ferit">
+    </div>
+    <label class="flabel" for="accEmail" style="margin-top:10px;">E-posta</label>
+    <input type="email" id="accEmail" placeholder="ornek@eposta.com" autocomplete="username">
+    <label class="flabel" for="accPass" style="margin-top:10px;">Şifre</label>
+    <input type="password" id="accPass" placeholder="En az 6 karakter" autocomplete="current-password">
+    <p class="hint err" id="accMsg" style="display:none;"></p>
+    <div class="btn-row" style="margin-top:14px;">
+      <button class="btn small" id="accModeBtn">Hesabın yok mu? Kayıt ol</button>
+      <button class="btn green small" id="accSubmit">Giriş Yap</button>
+    </div>
+    <div class="btn-row" style="margin-top:10px;">
+      <button class="btn small coral" id="accLogout" style="display:none;">Çıkış Yap</button>
+      <button class="btn small" id="accClose">Kapat</button>
+    </div>
+  </div>
 </div>
 
 <!-- Paylaşım penceresi -->
@@ -784,6 +810,7 @@ function addStepToday(n){
   const cutoff=stepKey(Date.now()-89*86400000);
   Object.keys(stepDaily).forEach(key=>{ if(key<cutoff) delete stepDaily[key]; });
   store.set("ont_steps_daily",stepDaily);
+  queueStepsSync();
 }
 function stepTotals(){
   const today=stepKey(), wcut=stepKey(Date.now()-6*86400000), mcut=stepKey(Date.now()-29*86400000);
@@ -1067,6 +1094,7 @@ const Friends={
     if(subscriptions.includes(n)) return "Bu kişi zaten ekli 👥";
     subscriptions.push(n);
     store.set("ont_subs",subscriptions);
+    if(typeof Api!=="undefined"&&Api.token) Api.call("friends_add",{code:n},true).then(d=>Api.applyServerFriends(d.friends)).catch(()=>{});
     if(sharing){ this.startSub(n); this.publishForce(); }
     this.updateShareUI();
     return null;
@@ -1077,6 +1105,7 @@ const Friends={
     connectedCodes.delete(c); connected=connectedCodes.size>0;
     subscriptions=subscriptions.filter(x=>x!==c);
     store.set("ont_subs",subscriptions);
+    if(typeof Api!=="undefined"&&Api.token) Api.call("friends_remove",{code:c},true).catch(()=>{});
     const linked=Object.values(knownFriends).find(f=>f.code===c);
     if(linked){
       delete knownFriends[linked.id];
@@ -1149,6 +1178,7 @@ const Friends={
     const msg={senderId:myId,senderName:myDisplayName(),text:clean,tsMs:Date.now(),mine:true,peerId:toPeer,read:true};
     messages.push(msg); if(messages.length>200) messages=messages.slice(-200);
     this.saveMessages();
+    if(Api.token) Api.call("messages_save",{peer_code:peerCode,text:clean,ts:msg.tsMs,mine:true},true).catch(()=>{});
     const payload={app:"onttakip-friend-v1",kind:"chat",id:myId,from:myCode,to:toPeer,name:myDisplayName(),text:clean,ts:msg.tsMs};
     pairTopic(myCode,peerCode).then(t=>this.postTo(t,payload)).catch(()=>{});
     renderChat();
@@ -1214,6 +1244,7 @@ const Friends={
       const msg={senderId:sender,senderName:inner.name||"Arkadaş",text:text,tsMs:inner.ts||Date.now(),mine:false,peerId:sender,read:isOpen};
       messages.push(msg); if(messages.length>200) messages=messages.slice(-200);
       this.saveMessages();
+      if(Api.token) Api.call("messages_save",{peer_code:sourceCode,text:chat.text,ts:chat.tsMs,mine:false,sender_name:chat.senderName},true).catch(()=>{});
       updateBadges();
       if(openPeerId===sender) renderChat();
       renderFriendsList();
@@ -1307,6 +1338,12 @@ function renderLeaderboard(){
   const totals=stepTotals();
   const entries=[{id:null,name:myDisplayName()+" (sen)",steps:totals[leaderPeriod],color:"#4D96FF"}]
     .concat(Object.values(knownFriends).map(f=>({id:f.id,name:f.name,steps:[f.stepsToday||0,f.stepsWeek||0,f.stepsMonth||0][leaderPeriod],color:colorForId(f.id)})));
+  Object.keys(serverFriendsByCode).forEach(code=>{
+    if(!Object.values(knownFriends).some(f=>f.code===code)){
+      const sf=serverFriendsByCode[code];
+      entries.push({id:"srv-"+code,name:sf.name||code.toUpperCase(),steps:[sf.stepsToday||0,sf.stepsWeek||0,sf.stepsMonth||0][leaderPeriod],color:colorForId(code)});
+    }
+  });
   entries.sort((a,b)=>b.steps-a.steps);
   const max=entries.reduce((m,e)=>Math.max(m,e.steps),0);
   const box=$("leaderList"); if(!box) return;
@@ -1438,6 +1475,7 @@ function openChatWith(peerId){
   renderChat();
   Friends.markPeerRead(peerId);
   renderChat();
+  mergeServerChat(peerId);
 }
 function renderChat(){
   if(!openPeerId) return;
@@ -1502,13 +1540,23 @@ function refreshMyAvatar(){
 $("saveNameBtn").addEventListener("click",()=>{
   myName=$("nameInput").value.trim().slice(0,24);
   store.set("ont_name",myName); refreshMyAvatar();
+  if(Api.token) Api.call("profile",{name:myName},true).catch(()=>{});
   Friends.publishForce();
   toast("✓ Adın kaydedildi");
 });
 $("nameInput").addEventListener("input",e=>{
   $("myAvatar").textContent=(e.target.value.trim().charAt(0).toUpperCase()||"?");
 });
-$("genCodeBtn").addEventListener("click",()=>{
+$("genCodeBtn").addEventListener("click",async()=>{
+  if(Api.token&&await Api.probe()){
+    try{
+      const d=await Api.call("regenerate_code",{},true);
+      adoptMyCode(d.user.my_code);
+      Api.applyBundle(d);
+      toast("Yeni kodun: "+String(d.user.my_code).toUpperCase()+" — arkadaşlarına gönder!");
+      return;
+    }catch(e){}
+  }
   const code=Friends.regenerateMyCode();
   toast("Yeni kodun: "+code.toUpperCase()+" — arkadaşlarına gönder!");
 });
@@ -1538,6 +1586,151 @@ $("joinBtn").addEventListener("click",()=>{
   $("joinCodeInput").value="";
 });
 
+/* ================= Hesap / InfinityFree API ================= */
+let serverFriendsByCode={};
+const Api={
+  base:"api/api.php",
+  available:null,
+  token:store.get("ont_api_token",""),
+  email:store.get("ont_api_email",""),
+  async call(action,payload,auth){
+    if(this.available===false) throw new Error("api yok");
+    const headers={"Content-Type":"application/json"};
+    if(auth&&this.token) headers["Authorization"]="Bearer "+this.token;
+    const res=await fetch(this.base+"?action="+action,{method:"POST",headers:headers,body:JSON.stringify(payload||{})});
+    const data=await res.json().catch(()=>({ok:false,error:"Sunucu yanıtı okunamadı"}));
+    if(!res.ok||data.ok===false) throw new Error(data.error||("HTTP "+res.status));
+    this.available=true;
+    return data;
+  },
+  async probe(){
+    if(this.available!==null) return this.available;
+    try{ await this.call("ping",{},false); this.available=true; }
+    catch(e){ this.available=false; }
+    updateAccountBtn();
+    return this.available;
+  },
+  applyBundle(d){
+    if(!d||!d.user) return;
+    if(d.token){ this.token=d.token; store.set("ont_api_token",d.token); }
+    this.email=d.user.email||this.email; store.set("ont_api_email",this.email);
+    if(d.user.name){ myName=d.user.name; $("nameInput").value=myName; refreshMyAvatar(); }
+    if(d.user.my_code&&d.user.my_code!==myCode) adoptMyCode(d.user.my_code);
+    if(Array.isArray(d.subs)){
+      const before=JSON.stringify(subscriptions);
+      subscriptions=d.subs.map(c=>Friends.normalize(c)).filter(c=>c&&c!==myCode);
+      store.set("ont_subs",subscriptions);
+      if(JSON.stringify(subscriptions)!==before&&sharing){ Friends.stopNet(); Friends.startNet(); }
+    }
+    if(d.steps&&d.steps.daily){
+      Object.keys(d.steps.daily).forEach(k=>{ stepDaily[k]=Math.max(stepDaily[k]||0,d.steps.daily[k]||0); });
+      store.set("ont_steps_daily",stepDaily);
+    }
+    if(Array.isArray(d.friends)) this.applyServerFriends(d.friends);
+    renderFriendsList(); renderLeaderboard(); updateBadges(); Friends.updateShareUI(); updateAccountBtn();
+  },
+  applyServerFriends(list){
+    if(!Array.isArray(list)) return;
+    list.forEach(f=>{ if(f&&f.code) serverFriendsByCode[f.code]=f; });
+    renderLeaderboard();
+  },
+  async saveSteps(){
+    if(!this.token||this.available===false) return;
+    try{
+      const today=stepKey();
+      const d=await this.call("steps_sync",{day:today,steps:stepDaily[today]||0},true);
+      if(d&&d.friends) this.applyServerFriends(d.friends);
+    }catch(e){}
+  }
+};
+function adoptMyCode(newCode){
+  if(!newCode||newCode===myCode) return;
+  const wasSharing=sharing;
+  if(wasSharing) Friends.stopNet();
+  myCode=newCode;
+  store.set("ont_my_code",myCode);
+  pairTopicCache.clear();
+  lastPub={t:0,lat:0,lon:0};
+  $("codeBox").textContent=myCode.toUpperCase();
+  if(wasSharing){ Friends.startNet(); Friends.publishForce(); }
+}
+let stepsSyncTimer=null;
+function queueStepsSync(){
+  if(!Api.token) return;
+  clearTimeout(stepsSyncTimer);
+  stepsSyncTimer=setTimeout(()=>{ Api.saveSteps(); },15000);
+}
+function updateAccountBtn(){
+  const b=$("accountBtn"); if(!b) return;
+  b.textContent=(Api.token&&Api.email)?"☁️ Hesabım":"👤 Giriş";
+  b.title=Api.available===false?"Çevrimdışı mod (yerel kayıt)":(Api.token?Api.email:"Giriş yap / kayıt ol");
+}
+let accMode="login";
+function setAccMode(m){
+  accMode=m;
+  $("accNameWrap").style.display=m==="register"?"":"none";
+  $("accTitle").textContent=m==="register"?"👤 Kayıt Ol":"👤 Giriş Yap";
+  $("accSubmit").textContent=m==="register"?"Kayıt Ol":"Giriş Yap";
+  $("accModeBtn").textContent=m==="register"?"Zaten hesabın var mı? Giriş yap":"Hesabın yok mu? Kayıt ol";
+  $("accMsg").style.display="none";
+}
+function accError(msg){ const e=$("accMsg"); e.textContent=msg||""; e.style.display=msg?"":"none"; }
+$("accountBtn").addEventListener("click",async()=>{
+  await Api.probe();
+  const logged=!!Api.token;
+  $("accLogout").style.display=logged?"":"none";
+  $("accStatus").textContent=Api.available===false
+    ? "Sunucu bu adreste bulunamadı — yerel modda çalışıyorsunuz. InfinityFree'ye yükleyince hesap sistemi aktif olur."
+    : (logged?("☁️ Giriş yapıldı: "+Api.email+" — bilgileriniz sunucuda saklanıyor."):"Giriş yaparsanız kodlarınız, arkadaşlarınız ve adım geçmişiniz sunucuda saklanır.");
+  if(logged) $("accEmail").value=Api.email||"";
+  $("accountModal").classList.add("open");
+});
+$("accModeBtn").addEventListener("click",()=>setAccMode(accMode==="login"?"register":"login"));
+$("accClose").addEventListener("click",()=>$("accountModal").classList.remove("open"));
+$("accountModal").addEventListener("click",e=>{ if(e.target.id==="accountModal") $("accountModal").classList.remove("open"); });
+$("accLogout").addEventListener("click",()=>{
+  Api.token=""; Api.email=""; store.set("ont_api_token",""); store.set("ont_api_email","");
+  updateAccountBtn();
+  $("accountModal").classList.remove("open");
+  toast("Çıkış yapıldı (yerel mod)");
+});
+$("accSubmit").addEventListener("click",async()=>{
+  const email=$("accEmail").value.trim(), pass=$("accPass").value;
+  accError("");
+  if(!(await Api.probe())){ accError("Sunucuya ulaşılamadı. Bu sitede hesap sistemi yalnızca InfinityFree sürümünde çalışır."); return; }
+  try{
+    const payload={email:email,password:pass};
+    if(accMode==="register") payload.name=$("accName").value.trim();
+    const d=await Api.call(accMode==="register"?"register":"login",payload,false);
+    Api.applyBundle(d);
+    $("accountModal").classList.remove("open");
+    toast(accMode==="register"?"✓ Hesabın oluşturuldu! Kodun: "+String(d.user.my_code).toUpperCase():"✓ Hoş geldin!");
+    updateAccountBtn();
+  }catch(e){ accError(e.message||"Bir hata oluştu"); }
+});
+async function mergeServerChat(peerId){
+  if(!Api.token||!(await Api.probe())) return;
+  const peerCode=((knownFriends[peerId]&&knownFriends[peerId].code)||peerCodes[peerId]||"");
+  if(!peerCode) return;
+  try{
+    const d=await Api.call("messages_get",{peer_code:peerCode},true);
+    if(!Array.isArray(d.messages)||!d.messages.length) return;
+    let added=false;
+    d.messages.forEach(row=>{
+      const exists=messages.some(m=>m.peerId===peerId&&m.tsMs===row.ts&&m.text===row.text&&m.mine===!!row.mine);
+      if(exists) return;
+      messages.push({senderId:row.mine?myId:peerId,senderName:row.mine?myDisplayName():(row.sender_name||"Arkadaş"),text:row.text,tsMs:row.ts,mine:!!row.mine,peerId:peerId,read:true});
+      added=true;
+    });
+    if(added){
+      messages.sort((a,b)=>a.tsMs-b.tsMs);
+      if(messages.length>200) messages=messages.slice(-200);
+      Friends.saveMessages();
+      if(openPeerId===peerId) renderChat();
+    }
+  }catch(e){}
+}
+
 /* ================= Başlatma ================= */
 function init(){
   subscriptions=[...new Set((subscriptions||[]).map(c=>Friends.normalize(c)).filter(c=>c&&c!==myCode))];
@@ -1548,6 +1741,7 @@ function init(){
   $("shareToggle").checked=sharing;
   Friends.updateShareUI();
   renderTrackBtns(); renderHistory(); renderFriendsList(); renderLeaderboard(); renderFriendPins(); updateBadges();
+  Api.probe().then(ok=>{ updateAccountBtn(); if(ok&&Api.token) return Api.call("me",{},true); }).then(d=>{ if(d) Api.applyBundle(d); }).catch(()=>{});
   document.querySelectorAll(".period-btn").forEach(b=>b.addEventListener("click",()=>{ leaderPeriod=+b.dataset.period; renderLeaderboard(); }));
   startWatch();
   if(sharing&&subscriptions.length){ Friends.startNet(); requestMotion(); }

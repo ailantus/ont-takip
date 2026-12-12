@@ -24,6 +24,25 @@ telefondaki oda kodunu web'de girerseniz konumlarınız karşılıklı görünü
 
 > Konum paylaşımı için tarayıcınızın konum iznini vermesi gerekir. Kodu bilen herkes odaya girebilir — kodu gizli tutun.
 
+## InfinityFree sürümü (kullanıcı bilgileri sunucuda)
+
+Hesap sistemi (kayıt/giriş, profil, kişisel kod, eklediğim kodlar, adım geçmişi, sohbet yedeği)
+InfinityFree'deki PHP + MySQL backend'inde saklanır. Canlı konum/mesajlaşma yine ntfy çift
+kanallarıyla anlık çalışır; backend kalıcı veriler içindir.
+
+Kurulum özeti (ayrıntılar: `INFINITYFREE-KURULUM.md`):
+
+1. infinityfree.com'da ücretsiz hesap + hosting hesabı oluşturun, bir alt alan adı seçin.
+2. Kontrol panelinden **MySQL Databases** ile veritabanı oluşturun (bilgileri not edin).
+3. `index.html` dosyasını ve `api/` klasörünü hosting'in `htdocs` bölümüne yükleyin
+   (FTP veya dosya yöneticisi).
+4. `api/config.example.php`'yi `api/config.php` olarak kopyalayıp veritabanı bilgileriyle doldurun
+   (`config.php` GitHub'a yüklenmez).
+5. Siteyi açıp sağ üstteki **👤 Giriş** → "Kayıt ol" ile hesap oluşturun. Tablolar ilk API
+   çağrısında otomatik oluşur (isterseniz `api/schema.sql`'i phpMyAdmin'den de içe aktarabilirsiniz).
+
+GitHub Pages (statik) sürümünde API bulunamazsa site otomatik **yerel modda** çalışır.
+
 ## Geliştirme
 
 Tek dosyalık site (`index.html`): build adımı yoktur.
