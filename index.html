@@ -34,7 +34,7 @@ header{padding:14px 16px 2px; flex:0 0 auto;}
   font-size:24px; background:var(--yellow); border:2px solid var(--ink); border-radius:14px;
   transform:rotate(-4deg); box-shadow:3px 3px 0 #2b2b2b26;
 }
-h1{margin:0; font-size:23px; font-weight:900; letter-spacing:.5px;}
+h1{margin:0; font-size:clamp(19px,5.5vw,23px); font-weight:900; letter-spacing:.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 .subtitle{margin:2px 0 0; font-size:13px; color:var(--gray);}
 .squiggle{height:8px; margin-top:4px;
   background:
@@ -45,8 +45,8 @@ h1{margin:0; font-size:23px; font-weight:900; letter-spacing:.5px;}
 .tabs{display:flex; gap:10px; padding:8px 16px 6px; flex:0 0 auto;}
 .tab{
   flex:1; height:46px; border:2px solid var(--ink); border-radius:14px; background:#fff;
-  font-size:14px; font-weight:700; color:var(--ink); cursor:pointer;
-  box-shadow:3px 3px 0 #2b2b2b26; font-family:inherit; white-space:nowrap; overflow:hidden;
+  font-size:clamp(11px,3.6vw,14px); font-weight:700; color:var(--ink); cursor:pointer;
+  box-shadow:3px 3px 0 #2b2b2b26; font-family:inherit; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
 .tab.active{background:var(--ink); color:var(--paper);}
 main{flex:1; min-height:0; display:flex; flex-direction:column;}
@@ -70,7 +70,7 @@ main{flex:1; min-height:0; display:flex; flex-direction:column;}
 .btn.coral{background:var(--coral); color:#fff;}
 .btn.blue{background:var(--blue); color:#fff;}
 .btn.yellow{background:var(--yellow);}
-.btn.small{min-height:44px; font-size:14px; border-radius:14px;}
+.btn.small{min-height:44px; font-size:13px; border-radius:14px; line-height:1.25; overflow-wrap:break-word;}
 .btn-row{display:flex; gap:10px;}
 .btn-row .btn{flex:1;}
 .btn:disabled{opacity:.45; cursor:default;}
@@ -88,7 +88,8 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
 .map-chip{
   position:absolute; top:12px; left:12px; z-index:600; padding:8px 14px;
   background:#fff; border:2px solid var(--ink); border-radius:999px;
-  font-size:14px; font-weight:700; box-shadow:3px 3px 0 #2b2b2b26;
+  font-size:13px; font-weight:700; box-shadow:3px 3px 0 #2b2b2b26;
+  max-width:68vw; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:center;
 }
 .map-chip.coral{background:var(--coral); color:#fff;}
 .map-chip.yellow{background:var(--yellow);}
@@ -125,7 +126,7 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
 }
 .stat.hot{background:var(--soft);}
 .stat .sl{font-size:10px; font-weight:700; color:var(--gray2); letter-spacing:.3px; white-space:nowrap; overflow:hidden;}
-.stat .sv{font-size:14px; font-weight:900; white-space:nowrap; overflow:hidden;}
+.stat .sv{font-size:clamp(11px,3.8vw,15px); font-weight:900; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 #trackBtns{margin-top:7px;}
 #trackBtns .btn{min-height:44px;}
 #shareLocBtn{margin-top:7px; width:100%; min-height:44px;}
@@ -157,7 +158,9 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
 .switch input:checked + .tk{background:var(--green);}
 .switch input:checked + .tk::after{left:26px;}
 .friend-card{cursor:pointer;}
-.friend-card .fname{font-size:16px; font-weight:700;}
+.friend-card .fname{font-size:16px; font-weight:700; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+#chatName{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+#chatStatus{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .friend-card .fmeta{font-size:13px; color:var(--gray);}
 .friend-card .fcoord{font-size:11px; color:var(--gray2); font-family:ui-monospace,monospace;}
 .unread-pill{
