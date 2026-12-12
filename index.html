@@ -1073,12 +1073,15 @@ const Friends={
     pairTopic(myCode,peerCode).then(t=>this.postTo(t,payload)).catch(()=>{});
     renderChat();
   },
-  postTo(topic,payload){
+  postTo(topic,payload,retry){
+    retry=retry||0;
     try{
       fetch(`https://ntfy.sh/${topic}`,{
         method:"POST",
         headers:{"Content-Type":"application/json"},
         body:JSON.stringify(payload)
+      }).then(r=>{
+        if(r.status===429&&retry<3) setTimeout(()=>this.postTo(topic,payload,retry+1),20000);
       }).catch(()=>{});
     }catch(e){}
   },
