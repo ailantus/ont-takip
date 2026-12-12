@@ -326,9 +326,6 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
         </div>
       </div>
 
-      <div style="font-size:17px;font-weight:900;" id="subsTitle">Eklediğim Kodlar (0)</div>
-      <div id="subsList" style="display:flex;flex-direction:column;gap:10px;"></div>
-
       <div style="font-size:17px;font-weight:900;" id="friendsTitle">Arkadaşların (0)</div>
       <div id="friendList" style="display:flex;flex-direction:column;gap:14px;"></div>
       <p class="hint" style="text-align:center;">💡 Bir arkadaşın kartına dokununca onunla sohbet açılır.</p>
@@ -873,7 +870,7 @@ function previewSVG(pts){
     <circle cx="${f[0]}" cy="${f[1]}" r="5" fill="#3ECF8E" stroke="#2B2B2B" stroke-width="1.5"/>
     <circle cx="${l[0]}" cy="${l[1]}" r="5" fill="#FF6B6B" stroke="#2B2B2B" stroke-width="1.5"/></svg>`;
 }
-let confirmDeleteTrackId=null, confirmRemoveFriendId=null;
+let confirmDeleteTrackId=null, confirmRemoveFriendId=null, confirmRemoveCode=null;
 function renderHistory(){
   $("tabHistBtn").textContent=`📜 Geçmiş (${tracks.length})`;
   $("sumDist").textContent=fmtDist(tracks.reduce((a,t)=>a+t.distanceMeters,0));
@@ -989,7 +986,7 @@ const Friends={
     subscriptions.push(n);
     store.set("ont_subs",subscriptions);
     if(sharing){ this.startSub(n); this.publishForce(); }
-    renderSubs(); this.updateShareUI();
+    this.updateShareUI();
     return null;
   },
   removeSubscription(code){
@@ -1009,7 +1006,7 @@ const Friends={
       messages=messages.filter(m=>m.peerId!==k);
     });
     this.saveKnown(); this.saveMessages(); this.savePeerCodes();
-    renderFriendPins(); renderFriendsList(); renderSubs(); updateBadges(); updateChip(); this.updateShareUI();
+    renderFriendPins(); renderFriendsList(); updateBadges(); updateChip(); this.updateShareUI();
   },
   setSharing(on){
     sharing=on; this.savePrefs();
@@ -1222,40 +1219,12 @@ function notifyNewMessage(msg){
 document.addEventListener("pointerdown",()=>{ requestNotifPermission(); },{once:true});
 
 /* Arkadaş listesi */
-function renderSubs(){
-  $("subsTitle").textContent=`Eklediğim Kodlar (${subscriptions.length})`;
-  const box=$("subsList"); box.innerHTML="";
-  if(!subscriptions.length){
-    box.innerHTML=`<p class="hint">Henüz kişi eklemedin. Yukarıdan arkadaşının kodunu gir.</p>`;
-    return;
-  }
-  subscriptions.forEach(code=>{
-    const linked=Object.values(knownFriends).find(f=>f.code===code);
-    const card=document.createElement("div");
-    card.className="card";
-    card.style.padding="12px 14px";
-    card.innerHTML=`<div style="display:flex;align-items:center;gap:10px;">
-      <div style="flex:1;min-width:0;">
-        <div style="font-family:ui-monospace,monospace;font-weight:900;font-size:16px;">${code.toUpperCase()}</div>
-        <div style="font-size:12px;color:var(--gray);">${linked?`🟢 ${escapeHtml(linked.name)} bağlı`:"⏳ Bekleniyor — kişi de senin kodunu girince görünür"}</div>
-      </div>
-      <button class="btn coral small" data-sact="rm" data-code="${code}" style="flex:0 0 auto;">Kaldır</button>
-    </div>`;
-    box.appendChild(card);
-  });
-}
-$("subsList").addEventListener("click",e=>{
-  const b=e.target.closest("[data-sact]"); if(!b) return;
-  if(b.dataset.sact==="rm"){
-    Friends.removeSubscription(b.dataset.code);
-    toast("Kod kaldırıldı");
-  }
-});
 function renderFriendsList(){
   const list=Object.values(knownFriends).sort((a,b)=>a.name.localeCompare(b.name,"tr"));
-  $("friendsTitle").textContent=`Arkadaşların (${list.length})`;
+  const pending=subscriptions.filter(code=>!list.some(f=>f.code===code));
+  $("friendsTitle").textContent=`Arkadaşların (${list.length+pending.length})`;
   const box=$("friendList"); box.innerHTML="";
-  if(!list.length){
+  if(!list.length&&!pending.length){
     box.innerHTML=`<div class="empty-box">
       <div class="dashed-circle">🧑‍🤝‍🧑</div>
       <div style="font-size:16px;font-weight:700;">Henüz çevrimiçi arkadaş yok</div>
@@ -1282,6 +1251,7 @@ function renderFriendsList(){
           </div>
           <div class="fmeta">${stale?"⚪":"🟢"} ${lastSeenText(f.receivedMs)}${distText}</div>
           <div class="fcoord">${fmtCoord(f.lat)}, ${fmtCoord(f.lon)}</div>
+          ${f.code?`<div class="fcoord">Kod: ${f.code.toUpperCase()}</div>`:""}
         </div>
         <span style="font-size:22px;">💬</span>
       </div>
@@ -1297,6 +1267,27 @@ function renderFriendsList(){
       if(e.target.closest("button")) return;
       openChatWith(f.id);
     });
+    box.appendChild(card);
+  });
+  // Kodu girilmiş ama henüz bağlanmamış kişiler aynı listede kart olarak durur
+  pending.forEach(code=>{
+    const confirmingC=confirmRemoveCode===code;
+    const card=document.createElement("div");
+    card.className="card";
+    card.innerHTML=`
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div class="avatar" style="background:#9A917F;">?</div>
+        <div style="flex:1;min-width:0;">
+          <div style="font-family:ui-monospace,monospace;font-weight:900;font-size:16px;">${code.toUpperCase()}</div>
+          <div style="font-size:12px;color:var(--gray);">⏳ Bekleniyor — kişi de senin kodunu girince görünür</div>
+        </div>
+      </div>
+      <div class="btn-row" style="margin-top:10px;">
+        ${confirmingC
+          ? `<button class="btn coral small" data-fact="rmcode-yes" data-code="${code}">🗑 Evet, Kaldır</button>
+             <button class="btn small" data-fact="rmcode-no">Vazgeç</button>`
+          : `<button class="btn small" data-fact="rmcode" data-code="${code}">🗑 Kodu Kaldır</button>`}
+      </div>`;
     box.appendChild(card);
   });
 }
@@ -1319,6 +1310,12 @@ $("friendList").addEventListener("click",e=>{
     toast("Kişi kaldırıldı 🗑");
   }
   else if(act==="rm-no"){ confirmRemoveFriendId=null; renderFriendsList(); }
+  else if(act==="rmcode"){ confirmRemoveCode=b.dataset.code; renderFriendsList(); }
+  else if(act==="rmcode-yes"){
+    Friends.removeSubscription(b.dataset.code); confirmRemoveCode=null;
+    toast("Kod kaldırıldı");
+  }
+  else if(act==="rmcode-no"){ confirmRemoveCode=null; renderFriendsList(); }
 });
 
 /* Sohbet görünümü */
@@ -1437,7 +1434,7 @@ function init(){
   $("codeBox").textContent=myCode?myCode.toUpperCase():"—";
   $("shareToggle").checked=sharing;
   Friends.updateShareUI();
-  renderTrackBtns(); renderHistory(); renderFriendsList(); renderSubs(); renderFriendPins(); updateBadges();
+  renderTrackBtns(); renderHistory(); renderFriendsList(); renderFriendPins(); updateBadges();
   startWatch();
   if(sharing&&subscriptions.length){ Friends.startNet(); }
   setInterval(()=>{
