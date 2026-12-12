@@ -1605,8 +1605,15 @@ const Api={
   },
   async probe(){
     if(this.available!==null) return this.available;
-    try{ await this.call("ping",{},false); this.available=true; }
-    catch(e){ this.available=false; }
+    const candidates=["api/api.php","https://ont-takip.infinityfreeapp.com/api/api.php"];
+    for(const cand of candidates){
+      try{
+        const res=await fetch(cand+"?action=ping",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({})});
+        const d=await res.json().catch(()=>({}));
+        if(d&&d.ok){ this.base=cand; this.available=true; break; }
+      }catch(e){}
+    }
+    if(this.available===null) this.available=false;
     updateAccountBtn();
     return this.available;
   },
