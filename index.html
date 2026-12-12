@@ -3,6 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFF6E5">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>ONT TAKİP</title>
 <meta name="description" content="ONT TAKİP — Doodle tarzı harita üzerinde canlı konum takibi, arkadaş konumu ve mesajlaşma.">
 <link id="favicon" rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📍</text></svg>">
@@ -243,6 +247,7 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
           <button class="mbtn" id="btnZoomIn" title="Yakınlaştır" aria-label="Yakınlaştır">＋</button>
           <button class="mbtn" id="btnZoomOut" title="Uzaklaştır" aria-label="Uzaklaştır">－</button>
           <button class="mbtn on" id="btnFollow" title="Beni takip et" aria-label="Beni takip et">🧭</button>
+          <button class="mbtn" id="btnFullscreen" title="Tam ekran" aria-label="Tam ekran">⛶</button>
         </div>
         <div class="card" id="permCard" hidden>
           <div class="big">📍✦</div>
@@ -609,7 +614,29 @@ function renderTrackBtns(){
   }
   updateStats();
 }
+function enterFullscreen(){
+  try{
+    if(!document.fullscreenElement && document.documentElement.requestFullscreen){
+      document.documentElement.requestFullscreen().catch(()=>{});
+    }
+  }catch(e){}
+}
+function toggleFullscreen(){
+  try{
+    if(document.fullscreenElement){ document.exitFullscreen(); }
+    else if(document.documentElement.requestFullscreen){ enterFullscreen(); }
+    else toast("Bu tarayıcı tam ekranı desteklemiyor — ana ekrana ekleyip açmayı deneyin");
+  }catch(e){ toast("Tam ekran açılamadı"); }
+}
+$("btnFullscreen").addEventListener("click",toggleFullscreen);
+document.addEventListener("fullscreenchange",()=>{
+  const on=!!document.fullscreenElement;
+  $("btnFullscreen").textContent=on?"✕":"⛶";
+  $("btnFullscreen").classList.toggle("on",on);
+  setTimeout(()=>{ try{ map.invalidateSize(); }catch(e){} },120);
+});
 function startTracking(){
+  enterFullscreen();
   viewingTrack=null; justSaved=false; followMe=true; $("btnFollow").classList.add("on");
   points=[]; distance=0; steps=0; lastSpeedKmh=0;
   pausedAccumMs=0; pausedAt=0; startedAt=Date.now(); paused=false; tracking=true;
