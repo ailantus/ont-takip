@@ -1095,6 +1095,7 @@ const Friends={
     subscriptions.push(n);
     store.set("ont_subs",subscriptions);
     if(typeof Api!=="undefined"&&Api.token) Api.call("friends_add",{code:n},true).then(d=>Api.applyServerFriends(d.friends)).catch(()=>{});
+    pairTopic(myCode,n).then(t=>this.postTo(t,{app:"onttakip-friend-v1",kind:"friend_added",id:myId,from:myCode,name:myDisplayName(),ts:Date.now()})).catch(()=>{});
     if(sharing){ this.startSub(n); this.publishForce(); }
     this.updateShareUI();
     return null;
@@ -1137,7 +1138,7 @@ const Friends={
   startNet(){
     subscriptions.forEach(c=>this.startSub(c));
     if(heartbeatTimer) clearInterval(heartbeatTimer);
-    heartbeatTimer=setInterval(()=>{ if(sharing) this.publishForce(); },30000);
+    heartbeatTimer=setInterval(()=>{ if(sharing) this.publishForce(); },300000);
   },
   stopNet(){
     Object.keys(subAborts).forEach(c=>{ try{subAborts[c].abort();}catch(e){} delete subAborts[c]; });
@@ -1153,7 +1154,8 @@ const Friends={
     if(!sharing||!subscriptions.length) return;
     const now=Date.now();
     const moved=lastPub.t?haversine(lastPub.lat,lastPub.lon,p.lat,p.lon):Infinity;
-    if(now-lastPub.t<10000 && moved<25) return;
+    if(now-lastPub.t<60000) return;
+    if(moved<25 && now-lastPub.t<300000) return;
     lastPub={t:now,lat:p.lat,lon:p.lon};
     this.publishLocation(p);
   },
@@ -1235,6 +1237,15 @@ const Friends={
     const sender=inner.id||"";
     if(!sender||sender===myId) return;
     peerCodes[sender]=sourceCode; this.savePeerCodes();
+    if(inner.kind==="friend_added"){
+      const senderName=inner.name||"Arkadaş";
+      const sysMsg={senderId:sender,senderName:senderName,text:`👥 ${senderName} kodunu girip seni ekledi — artık arkadaşsınız!`,tsMs:inner.ts||Date.now(),mine:false,peerId:sender,read:true};
+      messages.push(sysMsg); if(messages.length>200) messages=messages.slice(-200);
+      this.saveMessages();
+      notifyFriendAdded(senderName,sender);
+      if(openPeerId===sender) renderChat();
+      return;
+    }
     if(inner.kind==="chat"){
       const to=inner.to||"";
       if(to&&to!==myId) return;
@@ -1316,6 +1327,16 @@ function requestNotifPermission(){
   try{
     if(window.Notification && Notification.permission==="default"){
       Notification.requestPermission().catch(()=>{});
+    }
+  }catch(e){}
+}
+function notifyFriendAdded(senderName,senderId){
+  toast(`👥 ${senderName} seni ekledi!`);
+  beep();
+  try{
+    if(window.Notification&&Notification.permission==="granted"){
+      const n=new Notification(`👥 ${senderName} seni ekledi`,{body:"Kodunu girip arkadaş olarak ekledi — haritada birbirinizi göreceksiniz.",tag:"ont-friend-"+senderId});
+      n.onclick=()=>{ window.focus(); openChatWith(senderId); };
     }
   }catch(e){}
 }
