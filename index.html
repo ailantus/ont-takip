@@ -1,0 +1,1305 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ONT TAKİP</title>
+<meta name="description" content="ONT TAKİP — Doodle tarzı harita üzerinde canlı konum takibi, arkadaş konumu ve mesajlaşma.">
+<link id="favicon" rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📍</text></svg>">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{
+  --paper:#FFF6E5; --ink:#2B2B2B; --coral:#FF6B6B; --green:#3ECF8E;
+  --blue:#4D96FF; --yellow:#FFD93D; --soft:#FFF1B8; --gray:#6B6257; --gray2:#8A7F6B;
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+html,body{height:100%;}
+body{
+  margin:0; background:#E9DFC8; color:var(--ink);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+#app{
+  max-width:560px; margin:0 auto; height:100dvh; display:flex; flex-direction:column;
+  background:var(--paper); box-shadow:0 0 0 1px #0002, 0 10px 40px #0003;
+}
+/* ---------- Başlık ---------- */
+header{padding:14px 16px 2px; flex:0 0 auto;}
+.head-row{display:flex; align-items:center; gap:12px;}
+.logo{
+  width:48px;height:48px; flex:0 0 auto; display:flex;align-items:center;justify-content:center;
+  font-size:24px; background:var(--yellow); border:2px solid var(--ink); border-radius:14px;
+  transform:rotate(-4deg); box-shadow:3px 3px 0 #2b2b2b26;
+}
+h1{margin:0; font-size:23px; font-weight:900; letter-spacing:.5px;}
+.subtitle{margin:2px 0 0; font-size:13px; color:var(--gray);}
+.squiggle{height:8px; margin-top:4px;
+  background:
+    linear-gradient(45deg, transparent 33.333%, var(--coral) 33.333%, var(--coral) 66.667%, transparent 66.667%),
+    linear-gradient(-45deg, transparent 33.333%, var(--coral) 33.333%, var(--coral) 66.667%, transparent 66.667%);
+  background-size:12px 8px; background-repeat:repeat-x; opacity:.85;}
+/* ---------- Sekmeler ---------- */
+.tabs{display:flex; gap:10px; padding:8px 16px 6px; flex:0 0 auto;}
+.tab{
+  flex:1; height:46px; border:2px solid var(--ink); border-radius:14px; background:#fff;
+  font-size:14px; font-weight:700; color:var(--ink); cursor:pointer;
+  box-shadow:3px 3px 0 #2b2b2b26; font-family:inherit; white-space:nowrap; overflow:hidden;
+}
+.tab.active{background:var(--ink); color:var(--paper);}
+main{flex:1; min-height:0; display:flex; flex-direction:column;}
+.view{display:none; flex:1; min-height:0;}
+.view.active{display:flex; flex-direction:column;}
+.view.scroll{overflow-y:auto; padding:14px 16px 28px; gap:14px;}
+/* ---------- Kartlar / butonlar ---------- */
+.card{
+  background:#fff; border:2px solid var(--ink); border-radius:18px; padding:14px;
+  box-shadow:3px 4px 0 #2b2b2b1f;
+}
+.card.yellow{background:var(--soft);}
+.btn{
+  display:flex; align-items:center; justify-content:center; gap:6px;
+  min-height:50px; padding:8px 12px; border:2px solid var(--ink); border-radius:16px;
+  background:#fff; color:var(--ink); font-size:15px; font-weight:700; cursor:pointer;
+  font-family:inherit; box-shadow:3px 3px 0 #2b2b2b26; text-align:center;
+}
+.btn:active{transform:translate(2px,2px); box-shadow:1px 1px 0 #2b2b2b26;}
+.btn.green{background:var(--green);}
+.btn.coral{background:var(--coral); color:#fff;}
+.btn.blue{background:var(--blue); color:#fff;}
+.btn.yellow{background:var(--yellow);}
+.btn.small{min-height:44px; font-size:14px; border-radius:14px;}
+.btn-row{display:flex; gap:10px;}
+.btn-row .btn{flex:1;}
+.btn:disabled{opacity:.45; cursor:default;}
+input[type=text],input[type=email],textarea{
+  width:100%; padding:12px; border:1.5px solid #9a917f; border-radius:10px;
+  font-size:15px; font-family:inherit; background:#fff; color:var(--ink);
+}
+input:focus,textarea:focus{outline:2px solid var(--blue); outline-offset:1px;}
+label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2); margin:0 0 4px 2px;}
+.hint{font-size:12px; color:var(--gray2); margin:4px 2px 0;}
+.err{color:var(--coral);}
+/* ---------- Harita ---------- */
+#mapwrap{position:relative; flex:1; min-height:200px;}
+#map{position:absolute; inset:0; background:#E8E2D2; z-index:1;}
+.map-chip{
+  position:absolute; top:12px; left:12px; z-index:600; padding:8px 14px;
+  background:#fff; border:2px solid var(--ink); border-radius:999px;
+  font-size:14px; font-weight:700; box-shadow:3px 3px 0 #2b2b2b26;
+}
+.map-chip.coral{background:var(--coral); color:#fff;}
+.map-chip.yellow{background:var(--yellow);}
+.map-chip.green{background:var(--green);}
+.map-controls{position:absolute; top:12px; right:12px; z-index:600; display:flex; flex-direction:column; gap:10px;}
+.mbtn{
+  width:48px;height:48px; border-radius:50%; border:2px solid var(--ink); background:#fff;
+  font-size:20px; font-weight:700; cursor:pointer; box-shadow:3px 3px 0 #2b2b2b26; color:var(--ink);
+  display:flex; align-items:center; justify-content:center; font-family:inherit;
+}
+.mbtn.on{background:var(--yellow);}
+#permCard{
+  position:absolute; left:50%; top:44%; transform:translate(-50%,-50%); z-index:700;
+  width:min(86%,340px); text-align:center; padding:20px;
+}
+#permCard .big{font-size:34px;}
+#permCard h3{margin:6px 0 8px; font-size:19px;}
+#permCard p{margin:0 0 14px; font-size:14px; color:var(--gray);}
+#gpsWarn{
+  position:absolute; top:58px; left:12px; right:12px; z-index:600; display:none;
+  background:var(--soft); border:2px solid var(--ink); border-radius:14px; padding:10px 14px;
+  font-size:13px; font-weight:700; text-align:center; cursor:pointer; box-shadow:3px 3px 0 #2b2b2b26;
+}
+#panel{
+  position:absolute; left:12px; right:12px; bottom:12px; z-index:600;
+  background:#fff; border:2px solid var(--ink); border-radius:20px; padding:14px;
+  box-shadow:4px 5px 0 #2b2b2b26;
+}
+#viewDate{display:none; font-size:14px; font-weight:700; margin-bottom:8px;}
+.stats{display:grid; grid-template-columns:repeat(4,1fr); gap:8px;}
+.stat{
+  border:2px solid var(--ink); border-radius:14px; background:#fff; padding:8px 2px;
+  text-align:center; box-shadow:2px 3px 0 #2b2b2b1f; min-width:0;
+}
+.stat.hot{background:var(--soft);}
+.stat .sl{font-size:10px; font-weight:700; color:var(--gray2); letter-spacing:.3px; white-space:nowrap; overflow:hidden;}
+.stat .sv{font-size:15px; font-weight:900; white-space:nowrap; overflow:hidden;}
+#trackBtns{margin-top:10px;}
+#shareLocBtn{margin-top:10px; width:100%;}
+.info-row{display:flex; justify-content:space-between; align-items:center; margin-top:8px; gap:8px;}
+#infoText{font-size:12px; color:var(--gray2);}
+#clearBtn{display:none; font-size:12px; font-weight:700; color:var(--coral); cursor:pointer; background:none; border:none; font-family:inherit;}
+/* pin ikonları */
+.me-dot{width:20px;height:20px;border-radius:50%;background:var(--blue);border:3px solid #fff;box-shadow:0 0 0 2px var(--ink),0 2px 6px #0006;}
+/* ---------- Arkadaşlar ---------- */
+.avatar{
+  width:48px;height:48px; flex:0 0 auto; border-radius:50%; border:2px solid var(--ink);
+  display:flex; align-items:center; justify-content:center; color:#fff; font-size:22px; font-weight:900;
+  box-shadow:2px 3px 0 #2b2b2b26;
+}
+.codebox{
+  text-align:center; font-family:ui-monospace,Menlo,monospace; font-size:22px; font-weight:900;
+  background:var(--paper); border:2px solid var(--ink); border-radius:12px; padding:10px; letter-spacing:2px;
+}
+.switch-row{display:flex; align-items:center; justify-content:space-between; gap:12px;}
+.switch{position:relative; width:56px; height:32px; flex:0 0 auto; cursor:pointer;}
+.switch input{display:none;}
+.switch .tk{
+  position:absolute; inset:0; border-radius:999px; border:2px solid var(--ink); background:#D8CFBB; transition:.15s;
+}
+.switch .tk::after{
+  content:""; position:absolute; top:2px; left:2px; width:24px; height:24px; border-radius:50%;
+  background:#fff; border:2px solid var(--ink); transition:.15s;
+}
+.switch input:checked + .tk{background:var(--green);}
+.switch input:checked + .tk::after{left:26px;}
+.friend-card{cursor:pointer;}
+.friend-card .fname{font-size:16px; font-weight:700;}
+.friend-card .fmeta{font-size:13px; color:var(--gray);}
+.friend-card .fcoord{font-size:11px; color:var(--gray2); font-family:ui-monospace,monospace;}
+.unread-pill{
+  display:inline-flex; align-items:center; justify-content:center; min-width:24px; height:24px;
+  padding:0 7px; border-radius:999px; background:var(--coral); color:#fff; border:1.5px solid var(--ink);
+  font-size:12px; font-weight:900;
+}
+.empty-box{text-align:center; padding:18px 10px;}
+.dashed-circle{
+  width:110px;height:110px;margin:0 auto 12px;border:3px dashed var(--ink); border-radius:50%;
+  display:flex;align-items:center;justify-content:center; font-size:38px;
+}
+/* ---------- Sohbet ---------- */
+#view-chat{padding:14px 16px 16px; gap:10px;}
+#chatMsgs{flex:1; overflow-y:auto; padding:4px 2px; display:flex; flex-direction:column; gap:8px; min-height:120px;}
+.bubble-row{display:flex;}
+.bubble-row.mine{justify-content:flex-end;}
+.bubble{
+  max-width:80%; border:1.5px solid var(--ink); background:var(--paper);
+  border-radius:16px 16px 16px 4px; padding:8px 12px; box-shadow:2px 3px 0 #2b2b2b1a;
+}
+.bubble-row.mine .bubble{background:var(--green); border-radius:16px 16px 4px 16px;}
+.bubble .bt{font-size:15px; word-wrap:break-word;}
+.bubble .btime{font-size:10px; color:var(--gray); text-align:right; margin-top:2px;}
+.chat-input-row{display:flex; gap:10px; align-items:stretch;}
+.chat-input-row input{flex:1;}
+.chat-head{display:flex; align-items:center; gap:10px;}
+/* ---------- Geçmiş ---------- */
+.pills{display:flex; gap:8px; flex-wrap:wrap;}
+.pill{
+  font-size:12px; font-weight:700; border:1.5px solid var(--ink); border-radius:999px;
+  background:var(--paper); padding:4px 10px;
+}
+.route-preview{
+  border:2px solid var(--ink); border-radius:14px; background:var(--paper); height:92px; overflow:hidden;
+}
+.route-preview svg{width:100%; height:100%; display:block;}
+.track-card{transform:rotate(0deg);}
+.track-card:nth-child(odd){transform:rotate(-.4deg);}
+.track-card:nth-child(even){transform:rotate(.4deg);}
+.tdate{font-size:16px; font-weight:700; margin-top:10px;}
+/* ---------- Modal / toast ---------- */
+.modal-bg{
+  position:fixed; inset:0; background:#2b2b2b66; z-index:2000; display:none;
+  align-items:center; justify-content:center; padding:18px;
+}
+.modal-bg.open{display:flex;}
+.modal-card{width:min(100%,460px); max-height:92dvh; overflow-y:auto;}
+#toast{
+  position:fixed; left:50%; bottom:26px; transform:translate(-50%,20px); z-index:3000;
+  background:var(--ink); color:var(--paper); padding:12px 18px; border-radius:14px;
+  font-size:14px; font-weight:700; opacity:0; pointer-events:none; transition:.2s; max-width:88vw; text-align:center;
+  box-shadow:3px 4px 0 #0003;
+}
+#toast.show{opacity:1; transform:translate(-50%,0);}
+.leaflet-container{font-family:inherit;}
+.leaflet-popup-content{font-size:14px; font-weight:600;}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="head-row">
+      <div class="logo">📍</div>
+      <div>
+        <h1>ONT TAKİP</h1>
+        <p class="subtitle">Yürüyüşünü karala, rotan kalsın! ✦</p>
+      </div>
+    </div>
+    <div class="squiggle"></div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="map">🗺 Harita</button>
+    <button class="tab" id="tabFriendsBtn" data-tab="friends">👥 Arkadaşlar</button>
+    <button class="tab" id="tabHistBtn" data-tab="history">📜 Geçmiş (0)</button>
+  </nav>
+
+  <main>
+    <!-- ================= HARİTA ================= -->
+    <section id="view-map" class="view active">
+      <div id="mapwrap">
+        <div id="map"></div>
+        <div class="map-chip" id="statusChip">○ Hazır</div>
+        <div id="gpsWarn">⚠️ Cihazda konum servisleri kapalı olabilir — tarayıcı/site ayarlarından konumu açın</div>
+        <div class="map-controls">
+          <button class="mbtn" id="btnCenter" title="Konumuma git" aria-label="Konumuma git">◎</button>
+          <button class="mbtn" id="btnZoomIn" title="Yakınlaştır" aria-label="Yakınlaştır">＋</button>
+          <button class="mbtn" id="btnZoomOut" title="Uzaklaştır" aria-label="Uzaklaştır">－</button>
+          <button class="mbtn on" id="btnFollow" title="Beni takip et" aria-label="Beni takip et">🧭</button>
+        </div>
+        <div class="card" id="permCard" hidden>
+          <div class="big">📍✦</div>
+          <h3>Konum izni gerekli</h3>
+          <p>Rotanı çizmek için konumuna ihtiyacımız var. Tarayıcının adres çubuğundaki kilit simgesinden konum iznini açabilirsin.</p>
+          <button class="btn green" id="permBtn" style="width:100%">📍 Konumu Tekrar Dene</button>
+        </div>
+        <div id="panel">
+          <div id="viewDate"></div>
+          <div class="stats">
+            <div class="stat" id="statDistCard"><div class="sl">MESAFE</div><div class="sv" id="stDist">0 m</div></div>
+            <div class="stat"><div class="sl">SÜRE</div><div class="sv" id="stDur">00:00</div></div>
+            <div class="stat"><div class="sl">HIZ</div><div class="sv" id="stSpeed">0,0 km/sa</div></div>
+            <div class="stat"><div class="sl">ORT. HIZ</div><div class="sv" id="stAvg">0,0 km/sa</div></div>
+          </div>
+          <div id="trackBtns"></div>
+          <button class="btn yellow" id="shareLocBtn">✉ Gmail ile Konum Paylaş</button>
+          <div class="info-row">
+            <span id="infoText">GPS bekleniyor…</span>
+            <button id="clearBtn">Temizle ✕</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= ARKADAŞLAR ================= -->
+    <section id="view-friends" class="view scroll">
+      <div class="card yellow">
+        <div style="font-size:18px;font-weight:900;">👥 Arkadaşlarınla Konum Paylaş</div>
+        <p style="margin:4px 0 0;font-size:13px;color:var(--gray);">Aynı oda kodunu kullanan arkadaşlar birbirini haritada görür; karta dokununca kişiyle sohbet açılır.</p>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <div class="avatar" id="myAvatar" style="background:var(--blue);">?</div>
+          <div style="flex:1;min-width:0;">
+            <label class="flabel" for="nameInput">Görünen adım</label>
+            <input type="text" id="nameInput" maxlength="24" placeholder="Adını yaz">
+          </div>
+          <button class="btn green small" id="saveNameBtn" style="flex:0 0 auto;">Kaydet</button>
+        </div>
+        <label class="flabel" style="margin-top:12px;">ODA KODUN</label>
+        <div class="codebox" id="codeBox">—</div>
+        <div class="btn-row" style="margin-top:10px;">
+          <button class="btn blue small" id="genCodeBtn">🎲 Yeni Kod</button>
+          <button class="btn small" id="copyCodeBtn">📋 Kopyala</button>
+          <button class="btn yellow small" id="shareCodeBtn">✉ Gmail</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="switch-row">
+          <div>
+            <div style="font-size:16px;font-weight:700;">Konum + mesaj paylaşımı</div>
+            <div id="shareStatus" style="font-size:13px;color:var(--gray);">⚪ Paylaşım kapalı</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="shareToggle"><span class="tk"></span></label>
+        </div>
+        <p class="hint">Paylaşım açıkken konumun (10 sn'de bir / hareket edince) arkadaşlarına yayınlanır. Aynı kod Android uygulaması ile de çalışır.</p>
+      </div>
+
+      <div class="card">
+        <div style="font-size:16px;font-weight:700;">Arkadaşının koduna katıl</div>
+        <div style="display:flex;gap:10px;margin-top:8px;align-items:stretch;">
+          <div style="flex:1;"><input type="text" id="joinCodeInput" placeholder="Örn: AB3K9PXQ" maxlength="16" style="text-transform:uppercase;"></div>
+          <button class="btn green" id="joinBtn" style="flex:0 0 auto;">Katıl</button>
+        </div>
+      </div>
+
+      <div style="font-size:17px;font-weight:900;" id="friendsTitle">Arkadaşların (0)</div>
+      <div id="friendList" style="display:flex;flex-direction:column;gap:14px;"></div>
+      <p class="hint" style="text-align:center;">💡 Bir arkadaşın kartına dokununca onunla sohbet açılır.</p>
+    </section>
+
+    <!-- ================= SOHBET (kişi bazlı) ================= -->
+    <section id="view-chat" class="view">
+      <div class="card yellow chat-head" style="margin:14px 16px 0;">
+        <button class="btn green small" id="chatBackBtn" style="flex:0 0 auto;width:58px;font-size:18px;">←</button>
+        <div class="avatar" id="chatAvatar" style="background:#888;">?</div>
+        <div style="flex:1;min-width:0;">
+          <div id="chatName" style="font-size:17px;font-weight:900;">Arkadaş</div>
+          <div id="chatStatus" style="font-size:12px;color:var(--gray);">…</div>
+        </div>
+        <button class="btn blue small" id="chatMapBtn" style="flex:0 0 auto;width:58px;">🗺</button>
+      </div>
+      <div id="chatMsgs"></div>
+      <div class="chat-input-row" style="padding:10px 16px 16px;">
+        <input type="text" id="chatInput" placeholder="Mesaj yaz…" maxlength="500">
+        <button class="btn green small" id="chatSendBtn" style="flex:0 0 auto;">Gönder ➤</button>
+      </div>
+    </section>
+
+    <!-- ================= GEÇMİŞ ================= -->
+    <section id="view-history" class="view scroll">
+      <div class="card yellow">
+        <div style="font-size:17px;font-weight:900;">✦ Toplam Özetim</div>
+        <div class="stats" style="margin-top:8px;">
+          <div class="stat"><div class="sl">TOPLAM MESAFE</div><div class="sv" id="sumDist">0 m</div></div>
+          <div class="stat"><div class="sl">KAYIT</div><div class="sv" id="sumCount">0</div></div>
+          <div class="stat" style="grid-column:span 2;"><div class="sl">TOPLAM SÜRE</div><div class="sv" id="sumDur">00:00</div></div>
+        </div>
+      </div>
+      <div id="historyList" style="display:flex;flex-direction:column;gap:14px;"></div>
+      <div id="histEmpty" class="empty-box">
+        <div class="dashed-circle">🧑‍🤝‍🧑</div>
+        <div style="font-size:20px;font-weight:900;">Henüz karalama kaydın yok</div>
+        <p style="color:var(--gray);font-size:15px;">Harita sekmesinden ▶ Takibi Başlat'a bas, yürü ve rotan buraya çizilsin.</p>
+        <button class="btn green" id="histGoMapBtn" style="margin:8px auto 0;">🗺 Haritaya Git</button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Paylaşım penceresi -->
+<div class="modal-bg" id="shareModal">
+  <div class="card modal-card">
+    <div style="font-size:20px;font-weight:900;">✉ Gmail ile Paylaş</div>
+    <p style="margin:4px 0 12px;font-size:13px;color:var(--gray);">Konum bilgisi ve harita bağlantıları hazır. Alıcıyı yazın, Gmail'e gönderin.</p>
+    <label class="flabel" for="shareTo">Alıcı e-posta</label>
+    <input type="email" id="shareTo" placeholder="ornek@eposta.com">
+    <p class="hint" id="shareHint">Boş bırakırsanız Gmail açıldığında kendiniz doldurursunuz.</p>
+    <label class="flabel" for="shareSubject" style="margin-top:10px;">Konu</label>
+    <input type="text" id="shareSubject">
+    <label class="flabel" for="shareBody" style="margin-top:10px;">Mesaj</label>
+    <textarea id="shareBody" rows="6"></textarea>
+    <div class="btn-row" style="margin-top:16px;">
+      <button class="btn small" id="shareCancel">Vazgeç</button>
+      <button class="btn green small" id="shareSend">✉ Gmail'e Gönder</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+"use strict";
+/* ================= Yardımcılar ================= */
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v);}catch(e){return d;} },
+  set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+};
+function uuid(){
+  if (crypto && crypto.randomUUID) return crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c=>{
+    const r=Math.random()*16|0; const v=c==="x"?r:(r&0x3|0x8); return v.toString(16);
+  });
+}
+let toastTimer=null;
+function toast(msg){
+  const t=$("toast"); t.textContent=msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("show"), 2600);
+}
+function fmtCoord(v){ return Number(v).toFixed(6); }
+function fmtDist(m){
+  if (m<1000) return Math.round(m)+" m";
+  return (m/1000).toLocaleString("tr-TR",{minimumFractionDigits:2,maximumFractionDigits:2})+" km";
+}
+function fmtDur(ms){
+  let s=Math.floor(ms/1000); if(s<0)s=0;
+  const h=Math.floor(s/3600), m=Math.floor(s%3600/60), sec=s%60;
+  const p=n=>String(n).padStart(2,"0");
+  return h>0 ? `${h}:${p(m)}:${p(sec)}` : `${p(m)}:${p(sec)}`;
+}
+function fmtSpeed(kmh){ return kmh.toLocaleString("tr-TR",{minimumFractionDigits:1,maximumFractionDigits:1})+" km/sa"; }
+function fmtSteps(n){ return n.toLocaleString("tr-TR"); }
+function fmtDate(ms){
+  try{ return new Intl.DateTimeFormat("tr-TR",{day:"numeric",month:"short",year:"numeric",weekday:"short",hour:"2-digit",minute:"2-digit"}).format(new Date(ms)); }
+  catch(e){ return new Date(ms).toLocaleString("tr-TR"); }
+}
+function fmtClock(ms){ return new Date(ms).toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit"}); }
+function haversine(aLat,aLon,bLat,bLon){
+  const R=6371000, rad=Math.PI/180;
+  const dLat=(bLat-aLat)*rad, dLon=(bLon-aLon)*rad;
+  const s=Math.sin(dLat/2)**2 + Math.cos(aLat*rad)*Math.cos(bLat*rad)*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.min(1,Math.sqrt(s)));
+}
+function googleLink(lat,lon){ return `https://www.google.com/maps/search/?api=1&query=${fmtCoord(lat)},${fmtCoord(lon)}`; }
+function osmLink(lat,lon,z){ return `https://www.openstreetmap.org/?mlat=${fmtCoord(lat)}&mlon=${fmtCoord(lon)}#map=${z||17}/${fmtCoord(lat)}/${fmtCoord(lon)}`; }
+function lastSeenText(recv){
+  const s=Math.max(0,Math.floor((Date.now()-recv)/1000));
+  if(s<20) return "şimdi"; if(s<90) return "az önce";
+  if(s<3600) return Math.floor(s/60)+" dk önce";
+  return Math.floor(s/3600)+" sa önce";
+}
+const PALETTE=["#9B5DE5","#F15BB5","#00BBF9","#00C9A7","#FF9F1C","#4361EE"];
+function colorForId(id){
+  let h=0; for(let i=0;i<id.length;i++) h=(h*31+id.charCodeAt(i))|0;
+  return PALETTE[Math.abs(h)%PALETTE.length];
+}
+function pinHTML(color, symbol){
+  return `<svg width="38" height="46" viewBox="0 0 38 46" xmlns="http://www.w3.org/2000/svg">
+    <path d="M19 44 L7 24 A12 12 0 1 1 31 24 L19 44 Z" fill="${color}" stroke="#2B2B2B" stroke-width="2.4"/>
+    <circle cx="19" cy="18" r="7.5" fill="#fff" stroke="#2B2B2B" stroke-width="1.6"/>
+    <text x="19" y="22" text-anchor="middle" font-size="11" font-weight="bold" fill="#2B2B2B" font-family="sans-serif">${symbol}</text></svg>`;
+}
+function pinIcon(color, symbol){
+  return L.divIcon({className:"", html:pinHTML(color,symbol), iconSize:[38,46], iconAnchor:[19,44], popupAnchor:[0,-40]});
+}
+
+/* ================= Durum ================= */
+let myId = store.get("ont_id",""); if(!myId){ myId=uuid(); store.set("ont_id",myId); }
+let myName = store.get("ont_name","");
+let roomCode = store.get("ont_code","");
+let sharing = store.get("ont_sharing",false)===true;
+let knownFriends = store.get("ont_friends",{}); // id -> friend
+let messages = store.get("ont_messages",[]);
+let tracks = store.get("ont_tracks",[]);
+let currentLoc = null, firstFix = false;
+let tracking=false, paused=false, points=[], distance=0, startedAt=0, pausedAccumMs=0, pausedAt=0;
+let steps=0, lastSpeedKmh=0, viewingTrack=null, justSaved=false, followMe=true, permDenied=false;
+let openPeerId=null, connected=false;
+let lastPub={t:0,lat:0,lon:0};
+let subscribeAbort=null, heartbeatTimer=null;
+
+/* ================= Harita ================= */
+const map = L.map("map",{zoomControl:false, attributionControl:true}).setView([41.0082,28.9784],15);
+map.attributionControl.setPrefix(false);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19, attribution:"© OpenStreetMap"}).addTo(map);
+const haloLine = L.polyline([],{color:"#FFFFFF",weight:10,opacity:.85,lineCap:"round",lineJoin:"round"}).addTo(map);
+const routeLine = L.polyline([],{color:"#FF6B6B",weight:5,dashArray:"10 8",lineCap:"round",lineJoin:"round"}).addTo(map);
+let myDot=null, startPin=null, endPin=null;
+const friendPins={};
+function setRouteLines(){
+  const latlngs=points.map(p=>[p.lat,p.lon]);
+  haloLine.setLatLngs(latlngs); routeLine.setLatLngs(latlngs);
+}
+function refreshRoutePins(){
+  const showAsHistory = viewingTrack!=null;
+  const pts = showAsHistory ? viewingTrack.points : points;
+  if(startPin){ map.removeLayer(startPin); startPin=null; }
+  if(endPin){ map.removeLayer(endPin); endPin=null; }
+  if(pts.length>0){
+    startPin=L.marker([pts[0].lat,pts[0].lon],{icon:pinIcon("#3ECF8E","▶"),interactive:false}).addTo(map);
+  }
+  if(pts.length>1 && (!tracking || showAsHistory)){
+    const last=pts[pts.length-1];
+    endPin=L.marker([last.lat,last.lon],{icon:pinIcon("#FF6B6B","■"),interactive:false}).addTo(map);
+  }
+}
+function updateMyDot(){
+  if(!currentLoc) return;
+  const ll=[currentLoc.lat,currentLoc.lon];
+  if(!myDot){
+    myDot=L.marker(ll,{icon:L.divIcon({className:"",html:'<div class="me-dot"></div>',iconSize:[20,20],iconAnchor:[10,10]}),interactive:false}).addTo(map);
+  } else myDot.setLatLng(ll);
+}
+function renderFriendPins(){
+  const seen=new Set();
+  for(const f of Object.values(knownFriends)){
+    seen.add(f.id);
+    const stale = Date.now()-f.receivedMs > 5*60*1000;
+    const title = f.name + (stale?" (son konum)":"");
+    let m=friendPins[f.id];
+    const initial=(f.name||"?").trim().charAt(0).toUpperCase()||"?";
+    if(!m){
+      m=L.marker([f.lat,f.lon],{icon:pinIcon(colorForId(f.id),initial)}).addTo(map);
+      friendPins[f.id]=m;
+    }
+    m.setLatLng([f.lat,f.lon]);
+    m.setPopupContent(title);
+    m.unbindPopup(); m.bindPopup(`<b>${title}</b><br>${fmtCoord(f.lat)}, ${fmtCoord(f.lon)}`);
+  }
+  for(const id of Object.keys(friendPins)){
+    if(!seen.has(id)){ map.removeLayer(friendPins[id]); delete friendPins[id]; }
+  }
+}
+
+/* ================= Sekmeler ================= */
+function switchView(name){
+  document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active", b.dataset.tab===name || (name==="chat"&&b.dataset.tab==="friends")));
+  ["map","friends","chat","history"].forEach(v=>{
+    $("view-"+v).classList.toggle("active", v===name);
+  });
+  if(name==="map"){ setTimeout(()=>map.invalidateSize(),60); }
+}
+document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{
+  openPeerId=null;
+  switchView(b.dataset.tab);
+  if(b.dataset.tab==="friends") renderFriendsList();
+  if(b.dataset.tab==="history") renderHistory();
+  if(b.dataset.tab==="map"){ refreshRoutePins(); }
+}));
+function stopFriendsNetIfAny(){ /* abonelik oda sekmesine bağlı değildir; sohbet kapanınca sadece görünüm değişir */ }
+
+/* ================= Takip ================= */
+function elapsedMs(){
+  if(!startedAt) return 0;
+  const now=(paused&&pausedAt)?pausedAt:Date.now();
+  return Math.max(0, now-startedAt-pausedAccumMs);
+}
+function avgSpeedKmh(){
+  const s=elapsedMs()/1000; return s>0 ? (distance/s)*3.6 : 0;
+}
+function updateStats(){
+  if(viewingTrack){
+    $("stDist").textContent=fmtDist(viewingTrack.distanceMeters);
+    $("stDur").textContent=fmtDur(viewingTrack.durationMs);
+    $("stSpeed").textContent="—";
+    const sec=viewingTrack.durationMs/1000;
+    $("stAvg").textContent=fmtSpeed(sec>0?(viewingTrack.distanceMeters/sec)*3.6:0);
+  } else {
+    $("stDist").textContent=fmtDist(distance);
+    $("stDur").textContent=fmtDur(elapsedMs());
+    $("stSpeed").textContent=fmtSpeed(lastSpeedKmh);
+    $("stAvg").textContent=fmtSpeed(avgSpeedKmh());
+  }
+  $("statDistCard").classList.toggle("hot", tracking&&!viewingTrack);
+  updateChip(); updateInfo();
+}
+function updateChip(){
+  const chip=$("statusChip");
+  let txt,cls="";
+  if(viewingTrack){ txt="📜 Kayıt görüntüleniyor"; cls="yellow"; }
+  else if(tracking&&paused){ txt="⏸ Duraklatıldı"; cls="yellow"; }
+  else if(tracking){ txt="● Kaydediliyor"; cls="coral"; }
+  else if(justSaved){ txt="✓ Karalama kaydedildi!"; cls="green"; }
+  else if(Object.keys(knownFriends).length>0){ txt=`👥 ${Object.keys(knownFriends).length} arkadaş görünüyor`; cls="yellow"; }
+  else txt="○ Hazır";
+  chip.textContent=txt; chip.className="map-chip"+(cls?" "+cls:"");
+}
+function updateInfo(){
+  let info="";
+  if(viewingTrack){
+    info=`${viewingTrack.points.length} nokta`;
+    if(viewingTrack.steps>0) info+=` • 👣 ${fmtSteps(viewingTrack.steps)} adım`;
+  } else if(tracking){
+    info=`${points.length} nokta • 👣 ${fmtSteps(steps)} adım`;
+    if(currentLoc && currentLoc.acc>=0) info+=` • doğruluk ±${Math.round(currentLoc.acc)} m`;
+    if(followMe) info+=" • 🧭 takip açık";
+  } else if(currentLoc){
+    info="Konumun bulundu 📍";
+    if(steps>0) info+=` • 👣 ${fmtSteps(steps)} adım`;
+  } else if(permDenied){
+    info="İzin bekleniyor";
+  } else info="GPS bekleniyor… açık havada daha hızlı bulur";
+  $("infoText").textContent=info;
+  $("clearBtn").style.display=(!tracking&&!viewingTrack&&points.length>1&&justSaved)?"block":"none";
+  $("permCard").hidden=!(permDenied&&!currentLoc);
+  $("gpsWarn").style.display=(permDenied||!currentLoc)?"none":"none";
+}
+function renderTrackBtns(){
+  const box=$("trackBtns");
+  if(viewingTrack){
+    box.innerHTML=`<div class="btn-row" style="flex-direction:column;display:flex;">
+      <button class="btn yellow" data-act="share-track">✉ Gmail ile Rotayı Paylaş</button>
+      <button class="btn blue" data-act="back-live" style="margin-top:8px;">🗺 Canlı Haritaya Dön</button></div>`;
+    $("shareLocBtn").style.display="none";
+    $("viewDate").style.display="block";
+    $("viewDate").textContent=fmtDate(viewingTrack.startMs);
+  } else if(tracking&&paused){
+    box.innerHTML=`<div class="btn-row"><button class="btn green" data-act="resume">▶ Devam Et</button><button class="btn coral" data-act="stop">■ Bitir</button></div>`;
+    $("shareLocBtn").style.display="";
+    $("viewDate").style.display="none";
+  } else if(tracking){
+    box.innerHTML=`<div class="btn-row"><button class="btn" data-act="pause">⏸ Duraklat</button><button class="btn coral" data-act="stop">■ Bitir</button></div>`;
+    $("shareLocBtn").style.display="";
+    $("viewDate").style.display="none";
+  } else {
+    box.innerHTML=`<button class="btn green" data-act="start" style="width:100%;">▶ Takibi Başlat</button>`;
+    $("shareLocBtn").style.display="";
+    $("viewDate").style.display="none";
+  }
+  updateStats();
+}
+function startTracking(){
+  viewingTrack=null; justSaved=false; followMe=true; $("btnFollow").classList.add("on");
+  points=[]; distance=0; steps=0; lastSpeedKmh=0;
+  pausedAccumMs=0; pausedAt=0; startedAt=Date.now(); paused=false; tracking=true;
+  if(currentLoc) points.push({...currentLoc,t:Date.now()});
+  setRouteLines(); refreshRoutePins();
+  requestMotion();
+  renderTrackBtns();
+}
+function pauseTracking(){
+  if(!tracking||paused) return;
+  pausedAt=Date.now(); paused=true; lastSpeedKmh=0;
+  renderTrackBtns();
+}
+function resumeTracking(){
+  if(!tracking||!paused) return;
+  pausedAccumMs+=Date.now()-pausedAt; pausedAt=0; paused=false;
+  if(currentLoc) points.push({...currentLoc,t:Date.now()});
+  setRouteLines(); refreshRoutePins();
+  renderTrackBtns();
+}
+function finishTracking(){
+  if(!points.length||!startedAt){ tracking=false; renderTrackBtns(); return; }
+  const track={
+    id:uuid(), startMs:startedAt, endMs:Date.now(),
+    distanceMeters:distance, durationMs:elapsedMs(), steps:steps,
+    points:points.map(p=>({lat:p.lat,lon:p.lon,t:p.t,speed:p.speed,acc:p.acc}))
+  };
+  tracks.unshift(track); store.set("ont_tracks",tracks);
+  tracking=false; paused=false; lastSpeedKmh=0; justSaved=true;
+  renderHistory(); renderTrackBtns(); refreshRoutePins();
+  toast("✓ Karalama tamam! Kayıtlara eklendi");
+}
+function clearDisplay(){
+  points=[]; distance=0; steps=0; startedAt=0; justSaved=false;
+  setRouteLines(); refreshRoutePins(); renderTrackBtns();
+}
+function onPosition(pos){
+  const c=pos.coords;
+  const p={lat:c.latitude, lon:c.longitude, acc:(c.accuracy||-1), speed:(c.speed!=null?c.speed:-1), t:pos.timestamp||Date.now()};
+  currentLoc=p; permDenied=false; updateInfo();
+  updateMyDot();
+  if(!firstFix){
+    firstFix=true;
+    if(!viewingTrack){ map.setView([p.lat,p.lon],16); }
+  }
+  Friends.maybePublish(p);
+  if(tracking&&!paused){
+    const last=points[points.length-1];
+    if(last){
+      const d=haversine(last.lat,last.lon,p.lat,p.lon);
+      const dt=(p.t-last.t)/1000;
+      if(p.acc>150 && points.length>0){ updateStats(); return; }
+      if(d<3 && dt<5){ updateStats(); return; }
+      if(dt>0 && d/dt<70){
+        distance+=d;
+        lastSpeedKmh = p.speed>=0 ? p.speed*3.6 : (d/dt)*3.6;
+      }
+    }
+    points.push(p);
+    setRouteLines(); refreshRoutePins();
+    if(followMe&&!viewingTrack) map.panTo([p.lat,p.lon],{animate:true});
+  }
+  updateStats();
+}
+function onPosError(err){
+  if(err && err.code===1){ permDenied=true; updateInfo(); }
+}
+function startWatch(){
+  if(!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(onPosition,onPosError,{enableHighAccuracy:true,maximumAge:2000,timeout:15000});
+  navigator.geolocation.watchPosition(onPosition,onPosError,{enableHighAccuracy:true,maximumAge:1000,timeout:20000});
+}
+$("permBtn").addEventListener("click",()=>{ permDenied=false; startWatch(); toast("Konum isteniyor… tarayıcıda izin verin 📍"); });
+
+/* Adım sayacı (cihaz hareketi) */
+let motionAdded=false, lastStepAt=0;
+function onMotion(e){
+  if(!tracking||paused) return;
+  const a=e.accelerationIncludingGravity; if(!a) return;
+  const mag=Math.hypot(a.x||0,a.y||0,a.z||0);
+  const now=Date.now();
+  if(mag>12 && now-lastStepAt>280){ steps++; lastStepAt=now; updateInfo(); }
+}
+function addMotion(){
+  if(motionAdded) return; motionAdded=true;
+  window.addEventListener("devicemotion",onMotion);
+}
+function requestMotion(){
+  try{
+    if(typeof DeviceMotionEvent!=="undefined" && typeof DeviceMotionEvent.requestPermission==="function"){
+      DeviceMotionEvent.requestPermission().then(r=>{ if(r==="granted") addMotion(); }).catch(()=>{});
+    } else addMotion();
+  }catch(e){}
+}
+
+/* Panel butonları (olay delegasyonu) */
+$("panel").addEventListener("click",e=>{
+  const b=e.target.closest("[data-act]"); if(!b) return;
+  const act=b.dataset.act;
+  if(act==="start") startTracking();
+  else if(act==="pause") pauseTracking();
+  else if(act==="resume") resumeTracking();
+  else if(act==="stop") finishTracking();
+  else if(act==="back-live"){ viewingTrack=null; setRouteLines(); refreshRoutePins(); renderTrackBtns(); }
+  else if(act==="share-track"&&viewingTrack){ const s=buildTrackShare(viewingTrack); openShare(s[0],s[1]); }
+});
+$("clearBtn").addEventListener("click",clearDisplay);
+$("shareLocBtn").addEventListener("click",()=>{
+  if(!currentLoc){ toast("Konum henüz bulunamadı, GPS'in sinyal almasını bekleyin 📍"); return; }
+  const s=buildCurrentShare(currentLoc); openShare(s[0],s[1]);
+});
+$("btnCenter").addEventListener("click",()=>{
+  const t=viewingTrack?viewingTrack.points[viewingTrack.points.length-1]:currentLoc;
+  if(t){ map.setView([t.lat,t.lon], Math.max(map.getZoom(),16)); }
+});
+$("btnZoomIn").addEventListener("click",()=>map.zoomIn());
+$("btnZoomOut").addEventListener("click",()=>map.zoomOut());
+$("btnFollow").addEventListener("click",()=>{
+  followMe=!followMe; $("btnFollow").classList.toggle("on",followMe);
+  if(followMe&&currentLoc&&!viewingTrack) map.panTo([currentLoc.lat,currentLoc.lon]);
+});
+
+/* ================= Paylaşım metinleri ================= */
+function sampledWaypoints(pts,max){
+  max=max||8;
+  if(pts.length<=2) return [];
+  const mids=pts.slice(1,-1);
+  if(mids.length<=max) return mids;
+  const out=[];
+  for(let i=1;i<=max;i++){
+    const idx=Math.floor(i*mids.length/(max+1));
+    if(!out.includes(mids[idx])) out.push(mids[idx]);
+  }
+  return out;
+}
+function buildCurrentShare(p){
+  const subject="📍 ONT TAKİP Konumum";
+  const when=new Intl.DateTimeFormat("tr-TR",{day:"numeric",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit"}).format(new Date(p.t));
+  let body="Merhaba,\n\nONT TAKİP üzerinden anlık konumumu paylaşıyorum.\n\n";
+  body+=`Konum: ${fmtCoord(p.lat)}, ${fmtCoord(p.lon)}\n`;
+  if(p.acc>=0) body+=`Doğruluk: ±${Math.round(p.acc)} m\n`;
+  body+=`Zaman: ${when}\n\n`;
+  body+=`Haritada aç (Google Maps): ${googleLink(p.lat,p.lon)}\n`;
+  body+=`Haritada aç (OpenStreetMap): ${osmLink(p.lat,p.lon)}\n\n`;
+  body+="— ONT TAKİP ile gönderildi";
+  return [subject,body];
+}
+function buildTrackShare(t){
+  const subject="📍 ONT TAKİP Rota Kaydım";
+  const sec=t.durationMs/1000;
+  const avg=sec>0?(t.distanceMeters/sec)*3.6:0;
+  const first=t.points[0], last=t.points[t.points.length-1];
+  let body="Merhaba,\n\nONT TAKİP ile kaydettiğim rotayı paylaşıyorum.\n\n";
+  body+=`Tarih: ${fmtDate(t.startMs)}\nMesafe: ${fmtDist(t.distanceMeters)}\nSüre: ${fmtDur(t.durationMs)}\nOrtalama hız: ${fmtSpeed(avg)}\n`;
+  if(t.steps>0) body+=`Adım: ${fmtSteps(t.steps)}\n`;
+  body+=`Nokta sayısı: ${t.points.length}\n`;
+  if(first&&last){
+    body+=`\nBaşlangıç: ${googleLink(first.lat,first.lon)}\nBitiş: ${googleLink(last.lat,last.lon)}\n`;
+    const wp=sampledWaypoints(t.points);
+    body+=`\nRotayı haritada aç:\nhttps://www.google.com/maps/dir/?api=1&origin=${fmtCoord(first.lat)},${fmtCoord(first.lon)}&destination=${fmtCoord(last.lat)},${fmtCoord(last.lon)}`;
+    if(wp.length) body+="&waypoints="+wp.map(p=>`${fmtCoord(p.lat)},${fmtCoord(p.lon)}`).join("|");
+    body+="\n";
+    body+=`OpenStreetMap: ${osmLink((first.lat+last.lat)/2,(first.lon+last.lon)/2,14)}\n`;
+  }
+  body+="\n— ONT TAKİP ile gönderildi";
+  return [subject,body];
+}
+function buildCodeShare(code,name){
+  const subject="👥 ONT TAKİP Arkadaş Kodum";
+  let body="Merhaba,\n\nONT TAKİP uygulamasında birbirimizi haritada görmek için kodum:\n\n";
+  body+=`KODUM: ${code.toUpperCase()}\n\n`;
+  body+="Uygulamayı açıp 👥 Arkadaşlar sekmesinde bu kodu girersen konumlarımız karşılıklı görünür.\n";
+  if(name) body+=`\nBenim görünen adım: ${name}\n`;
+  body+="\n— ONT TAKİP ile gönderildi";
+  return [subject,body];
+}
+function openShare(subject,body){
+  $("shareTo").value=""; $("shareSubject").value=subject; $("shareBody").value=body;
+  $("shareHint").textContent="Boş bırakırsanız Gmail açıldığında kendiniz doldurursunuz.";
+  $("shareHint").classList.remove("err");
+  $("shareModal").classList.add("open");
+}
+function closeShare(){ $("shareModal").classList.remove("open"); }
+$("shareCancel").addEventListener("click",closeShare);
+$("shareModal").addEventListener("click",e=>{ if(e.target.id==="shareModal") closeShare(); });
+$("shareSend").addEventListener("click",()=>{
+  const to=$("shareTo").value.trim(), subject=$("shareSubject").value, body=$("shareBody").value;
+  if(to && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)){
+    $("shareHint").textContent="Geçerli bir e-posta adresi girin (örn: ornek@eposta.com)";
+    $("shareHint").classList.add("err"); return;
+  }
+  const href=`mailto:${encodeURI(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  closeShare();
+  window.location.href=href;
+});
+
+/* ================= Geçmiş ================= */
+function previewSVG(pts){
+  const dot=`<circle cx="150" cy="40" r="5" fill="#FF6B6B" stroke="#2B2B2B" stroke-width="1.5"/>`;
+  if(!pts.length) return `<svg viewBox="0 0 300 80">${dot}</svg>`;
+  if(pts.length===1) return `<svg viewBox="0 0 300 80"><circle cx="150" cy="40" r="6" fill="#FF6B6B" stroke="#2B2B2B" stroke-width="1.5"/></svg>`;
+  let minLat=1e9,maxLat=-1e9,minLon=1e9,maxLon=-1e9;
+  pts.forEach(p=>{minLat=Math.min(minLat,p.lat);maxLat=Math.max(maxLat,p.lat);minLon=Math.min(minLon,p.lon);maxLon=Math.max(maxLon,p.lon);});
+  const latR=(maxLat-minLat)||0.001, lonR=(maxLon-minLon)||0.001;
+  const scale=Math.min(260/lonR,56/latR);
+  const usedW=lonR*scale, usedH=latR*scale;
+  const offX=(300-usedW)/2, offY=(80-usedH)/2;
+  const proj=p=>[offX+(p.lon-minLon)*scale, 80-offY-(p.lat-minLat)*scale];
+  const step=Math.max(1,Math.floor(pts.length/80));
+  const sampled=pts.filter((_,i)=>i%step===0||i===pts.length-1);
+  const pointsAttr=sampled.map(p=>proj(p).map(n=>n.toFixed(1)).join(",")).join(" ");
+  const f=proj(pts[0]), l=proj(pts[pts.length-1]);
+  return `<svg viewBox="0 0 300 80" preserveAspectRatio="none">
+    <polyline points="${pointsAttr}" fill="none" stroke="#FF6B6B" stroke-width="3" stroke-dasharray="7 5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="${f[0]}" cy="${f[1]}" r="5" fill="#3ECF8E" stroke="#2B2B2B" stroke-width="1.5"/>
+    <circle cx="${l[0]}" cy="${l[1]}" r="5" fill="#FF6B6B" stroke="#2B2B2B" stroke-width="1.5"/></svg>`;
+}
+let confirmDeleteTrackId=null, confirmRemoveFriendId=null;
+function renderHistory(){
+  $("tabHistBtn").textContent=`📜 Geçmiş (${tracks.length})`;
+  $("sumDist").textContent=fmtDist(tracks.reduce((a,t)=>a+t.distanceMeters,0));
+  $("sumCount").textContent=String(tracks.length);
+  $("sumDur").textContent=fmtDur(tracks.reduce((a,t)=>a+t.durationMs,0));
+  $("histEmpty").style.display=tracks.length?"none":"block";
+  const box=$("historyList"); box.innerHTML="";
+  tracks.forEach(t=>{
+    const sec=t.durationMs/1000, avg=sec>0?(t.distanceMeters/sec)*3.6:0;
+    const card=document.createElement("div");
+    card.className="card track-card";
+    const confirming=confirmDeleteTrackId===t.id;
+    card.innerHTML=`
+      <div class="route-preview">${previewSVG(t.points)}</div>
+      <div class="tdate">${fmtDate(t.startMs)}</div>
+      <div class="pills" style="margin-top:6px;">
+        <span class="pill">📏 ${fmtDist(t.distanceMeters)}</span>
+        <span class="pill">⏱ ${fmtDur(t.durationMs)}</span>
+        <span class="pill">🚀 ${fmtSpeed(avg)}</span>
+        ${t.steps>0?`<span class="pill">👣 ${fmtSteps(t.steps)} adım</span>`:""}
+        <span class="pill">• ${t.points.length} nokta</span>
+      </div>
+      <div class="btn-row" style="margin-top:10px;">
+        ${confirming
+          ? `<button class="btn coral small" data-hact="del-yes" data-id="${t.id}">🗑 Evet, Sil</button>
+             <button class="btn small" data-hact="del-no">Vazgeç</button>`
+          : `<button class="btn green small" data-hact="show" data-id="${t.id}" style="flex:1.3;">🗺 Haritada Göster</button>
+             <button class="btn yellow small" data-hact="share" data-id="${t.id}" style="flex:.9;">✉ Gmail</button>
+             <button class="btn small" data-hact="del" data-id="${t.id}" style="flex:.7;">🗑 Sil</button>`}
+      </div>`;
+    box.appendChild(card);
+  });
+}
+$("historyList").addEventListener("click",e=>{
+  const b=e.target.closest("[data-hact]"); if(!b) return;
+  const id=b.dataset.id, act=b.dataset.hact;
+  const track=tracks.find(t=>t.id===id);
+  if(act==="show"&&track){
+    viewingTrack=track; justSaved=false;
+    points=track.points.map(p=>({lat:p.lat,lon:p.lon,t:p.t,speed:p.speed,acc:p.acc}));
+    setRouteLines(); refreshRoutePins(); renderTrackBtns();
+    switchView("map");
+    setTimeout(()=>{
+      const b2=L.latLngBounds(track.points.map(p=>[p.lat,p.lon]));
+      map.fitBounds(b2,{paddingTopLeft:[30,30],paddingBottomRight:[30,230]});
+    },80);
+  } else if(act==="share"&&track){
+    const s=buildTrackShare(track); openShare(s[0],s[1]);
+  } else if(act==="del"){ confirmDeleteTrackId=id; renderHistory(); }
+  else if(act==="del-yes"){
+    tracks=tracks.filter(t=>t.id!==id); store.set("ont_tracks",tracks);
+    if(viewingTrack&&viewingTrack.id===id){ viewingTrack=null; points=[]; setRouteLines(); refreshRoutePins(); renderTrackBtns(); }
+    confirmDeleteTrackId=null; renderHistory(); toast("Kayıt silindi 🗑");
+  } else if(act==="del-no"){ confirmDeleteTrackId=null; renderHistory(); }
+});
+$("histGoMapBtn").addEventListener("click",()=>switchView("map"));
+
+/* ================= Arkadaşlar + mesajlaşma ================= */
+const Friends={
+  topic(){ return "onttakip-"+roomCode; },
+  savePrefs(){
+    store.set("ont_name",myName); store.set("ont_code",roomCode); store.set("ont_sharing",sharing);
+  },
+  saveKnown(){ store.set("ont_friends",knownFriends); },
+  saveMessages(){ store.set("ont_messages",messages.slice(-100)); },
+  unreadTotal(){ return messages.filter(m=>!m.mine&&!m.read).length; },
+  unreadFor(peer){ return messages.filter(m=>m.peerId===peer&&!m.mine&&!m.read).length; },
+  normalize(code){ return (code||"").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,32); },
+  generateCode(){
+    const alpha="ABCDEFGHJKMNPQRSTUVWXYZ23456789"; let s="";
+    for(let i=0;i<8;i++) s+=alpha[Math.floor(Math.random()*alpha.length)];
+    return s.toLowerCase();
+  },
+  setCode(code){
+    const n=this.normalize(code);
+    roomCode=n; this.savePrefs();
+    $("codeBox").textContent=n?n.toUpperCase():"—";
+    lastPub={t:0,lat:0,lon:0};
+    if(abortSub) abortSub.abort();
+    if(sharing&&n){ this.startNet(); this.publishForce(); }
+    this.updateShareUI();
+  },
+  setSharing(on){
+    sharing=on; this.savePrefs();
+    if(on){ this.startNet(); this.publishForce(); requestNotifPermission(); }
+    else this.stopNet();
+    this.updateShareUI();
+  },
+  updateShareUI(){
+    $("shareToggle").checked=sharing;
+    $("codeBox").textContent=roomCode?roomCode.toUpperCase():"—";
+    const st=$("shareStatus");
+    if(sharing&&roomCode&&connected) st.textContent="🟢 Bağlı — arkadaşların seni görüyor";
+    else if(sharing&&roomCode) st.textContent="🟡 Bağlanılıyor…";
+    else if(sharing) st.textContent="⚪ Kod gerekli";
+    else st.textContent="⚪ Paylaşım kapalı";
+  },
+  startNet(){
+    if(!roomCode) return;
+    this.subscribeLoop();
+    if(heartbeatTimer) clearInterval(heartbeatTimer);
+    heartbeatTimer=setInterval(()=>{ if(sharing) this.publishForce(); },30000);
+  },
+  stopNet(){
+    connected=false;
+    if(subscribeAbort) subscribeAbort.abort();
+    if(heartbeatTimer){ clearInterval(heartbeatTimer); heartbeatTimer=null; }
+    this.updateShareUI();
+  },
+  maybePublish(p){
+    if(!sharing||!roomCode) return;
+    const now=Date.now();
+    const moved=lastPub.t?haversine(lastPub.lat,lastPub.lon,p.lat,p.lon):Infinity;
+    if(now-lastPub.t<10000 && moved<25) return;
+    lastPub={t:now,lat:p.lat,lon:p.lon};
+    this.publishLocation(p);
+  },
+  publishForce(){
+    if(!sharing||!roomCode||!currentLoc) return;
+    lastPub={t:Date.now(),lat:currentLoc.lat,lon:currentLoc.lon};
+    this.publishLocation(currentLoc);
+  },
+  publishLocation(p){
+    const payload={app:"onttakip-friend-v1",kind:"location",id:myId,name:myDisplayName(),lat:p.lat,lon:p.lon,acc:p.acc,ts:Date.now(),tracking:tracking&&!paused};
+    this.post(payload);
+  },
+  sendChat(text,toPeer){
+    const clean=text.trim().slice(0,500);
+    if(!clean||!roomCode||!toPeer) return;
+    const msg={senderId:myId,senderName:myDisplayName(),text:clean,tsMs:Date.now(),mine:true,peerId:toPeer,read:true};
+    messages.push(msg); if(messages.length>200) messages=messages.slice(-200);
+    this.saveMessages();
+    this.post({app:"onttakip-friend-v1",kind:"chat",id:myId,to:toPeer,name:myDisplayName(),text:clean,ts:msg.tsMs});
+    renderChat();
+  },
+  post(payload){
+    try{
+      fetch(`https://ntfy.sh/${this.topic()}`,{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify(payload)
+      }).catch(()=>{});
+    }catch(e){}
+  },
+  async subscribeLoop(){
+    if(subscribeAbort) subscribeAbort.abort();
+    const ac=new AbortController(); subscribeAbort=ac;
+    while(sharing&&roomCode){
+      try{
+        const resp=await fetch(`https://ntfy.sh/${this.topic()}/json`,{signal:ac.signal,headers:{"Accept":"application/json"}});
+        if(!resp.ok||!resp.body) throw new Error("bad response");
+        connected=true; this.updateShareUI();
+        const reader=resp.body.getReader();
+        const dec=new TextDecoder();
+        let buf="";
+        while(true){
+          const {value,done}=await reader.read();
+          if(done) break;
+          buf+=dec.decode(value,{stream:true});
+          let idx;
+          while((idx=buf.indexOf("\n"))>=0){
+            const line=buf.slice(0,idx).trim(); buf=buf.slice(idx+1);
+            if(line) this.handleLine(line);
+          }
+        }
+      }catch(e){
+        if(ac.signal.aborted) return;
+      }
+      connected=false; this.updateShareUI();
+      if(!sharing||!roomCode||ac.signal.aborted) break;
+      await new Promise(r=>setTimeout(r,3000));
+    }
+  },
+  handleLine(line){
+    let outer; try{ outer=JSON.parse(line); }catch(e){ return; }
+    if(outer.event!=="message") return;
+    let inner; try{ inner=JSON.parse(outer.message); }catch(e){ return; }
+    if(!inner||inner.app!=="onttakip-friend-v1") return;
+    const sender=inner.id||"";
+    if(!sender||sender===myId) return;
+    if(inner.kind==="chat"){
+      const to=inner.to||"";
+      if(to&&to!==myId) return;
+      const text=String(inner.text||"").slice(0,500);
+      if(!text) return;
+      const isOpen = openPeerId===sender && document.visibilityState==="visible";
+      const msg={senderId:sender,senderName:inner.name||"Arkadaş",text:text,tsMs:inner.ts||Date.now(),mine:false,peerId:sender,read:isOpen};
+      messages.push(msg); if(messages.length>200) messages=messages.slice(-200);
+      this.saveMessages();
+      updateBadges();
+      if(openPeerId===sender) renderChat();
+      renderFriendsList();
+      if(!isOpen) notifyNewMessage(msg);
+      return;
+    }
+    // konum
+    if(inner.lat==null||inner.lon==null) return;
+    const f={id:sender,name:inner.name||"Arkadaş",lat:Number(inner.lat),lon:Number(inner.lon),acc:(inner.acc!=null?Number(inner.acc):-1),tsMs:inner.ts||Date.now(),receivedMs:Date.now()};
+    knownFriends[sender]=f;
+    this.saveKnown();
+    renderFriendPins(); renderFriendsList(); updateChip();
+  },
+  markPeerRead(peer){
+    let changed=false;
+    messages.forEach(m=>{ if(m.peerId===peer&&!m.mine&&!m.read){ m.read=true; changed=true; } });
+    if(changed){ this.saveMessages(); updateBadges(); renderFriendsList(); }
+  },
+  removeFriend(id){
+    delete knownFriends[id];
+    messages=messages.filter(m=>m.peerId!==id);
+    this.saveKnown(); this.saveMessages();
+    renderFriendPins(); renderFriendsList(); updateBadges(); updateChip();
+    if(openPeerId===id){ openPeerId=null; switchView("friends"); }
+  }
+};
+let abortSub=null;
+function myDisplayName(){ return myName.trim()||"Ben"; }
+function updateBadges(){
+  const n=Friends.unreadTotal();
+  $("tabFriendsBtn").textContent = n>0?`👥 Arkadaş (${n})`:"👥 Arkadaşlar";
+  document.title = n>0?`(${n}) ONT TAKİP`:"ONT TAKİP";
+  setFaviconBadge(n);
+}
+function setFaviconBadge(n){
+  const link=$("favicon");
+  if(!n){ link.href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📍</text></svg>"; return; }
+  const c=document.createElement("canvas"); c.width=c.height=64;
+  const g=c.getContext("2d");
+  g.font="52px serif"; g.fillText("📍",4,52);
+  g.beginPath(); g.arc(48,16,15,0,Math.PI*2); g.fillStyle="#FF6B6B"; g.fill();
+  g.lineWidth=2; g.strokeStyle="#2B2B2B"; g.stroke();
+  g.fillStyle="#fff"; g.font="bold 17px sans-serif"; g.textAlign="center"; g.textBaseline="middle";
+  g.fillText(String(n>9?"9+":n),48,17);
+  link.href=c.toDataURL("image/png");
+}
+/* Bildirim + ses */
+let audioCtx=null;
+function beep(){
+  try{
+    if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    const t=audioCtx.currentTime;
+    [880,1174].forEach((f,i)=>{
+      const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+      o.type="sine"; o.frequency.value=f;
+      g.gain.setValueAtTime(0.0001,t+i*0.13);
+      g.gain.exponentialRampToValueAtTime(0.18,t+i*0.13+0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001,t+i*0.13+0.16);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(t+i*0.13); o.stop(t+i*0.13+0.18);
+    });
+  }catch(e){}
+  try{ if(navigator.vibrate) navigator.vibrate([180,80,180]); }catch(e){}
+}
+function requestNotifPermission(){
+  try{
+    if(window.Notification && Notification.permission==="default"){
+      Notification.requestPermission().catch(()=>{});
+    }
+  }catch(e){}
+}
+function notifyNewMessage(msg){
+  const isOpen = openPeerId===msg.senderId && document.visibilityState==="visible";
+  if(isOpen) return;
+  beep();
+  try{
+    if(window.Notification && Notification.permission==="granted"){
+      const n=new Notification(msg.senderName,{body:msg.text,tag:"ont-"+msg.senderId,icon:"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📍</text></svg>"});
+      n.onclick=()=>{ window.focus(); openChatWith(msg.senderId); };
+    }
+  }catch(e){}
+}
+document.addEventListener("pointerdown",()=>{ requestNotifPermission(); },{once:true});
+
+/* Arkadaş listesi */
+function renderFriendsList(){
+  const list=Object.values(knownFriends).sort((a,b)=>a.name.localeCompare(b.name,"tr"));
+  $("friendsTitle").textContent=`Arkadaşların (${list.length})`;
+  const box=$("friendList"); box.innerHTML="";
+  if(!list.length){
+    box.innerHTML=`<div class="empty-box">
+      <div class="dashed-circle">🧑‍🤝‍🧑</div>
+      <div style="font-size:16px;font-weight:700;">Henüz çevrimiçi arkadaş yok</div>
+      <p style="color:var(--gray);font-size:13px;">Kodunu bir arkadaşınla paylaş; o da kodu girip paylaşımı açınca ikiniz de haritada birbirinizi görürsünüz.</p></div>`;
+    return;
+  }
+  list.forEach(f=>{
+    const unread=Friends.unreadFor(f.id);
+    const stale=Date.now()-f.receivedMs>5*60*1000;
+    let distText="";
+    if(currentLoc){
+      distText=" • "+fmtDist(haversine(currentLoc.lat,currentLoc.lon,f.lat,f.lon))+" uzakta";
+    }
+    const card=document.createElement("div");
+    card.className="card friend-card";
+    const confirming=confirmRemoveFriendId===f.id;
+    card.innerHTML=`
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div class="avatar" style="background:${colorForId(f.id)};">${(f.name||"?").trim().charAt(0).toUpperCase()}</div>
+        <div style="flex:1;min-width:0;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="fname">${escapeHtml(f.name)}</span>
+            ${unread>0?`<span class="unread-pill">${unread}</span>`:""}
+          </div>
+          <div class="fmeta">${stale?"⚪":"🟢"} ${lastSeenText(f.receivedMs)}${distText}</div>
+          <div class="fcoord">${fmtCoord(f.lat)}, ${fmtCoord(f.lon)}</div>
+        </div>
+        <span style="font-size:22px;">💬</span>
+      </div>
+      <div class="btn-row" style="margin-top:10px;">
+        ${confirming
+          ? `<button class="btn coral small" data-fact="rm-yes" data-id="${f.id}">🗑 Evet, Kaldır</button>
+             <button class="btn small" data-fact="rm-no">Vazgeç</button>`
+          : `<button class="btn green small" data-fact="chat" data-id="${f.id}">💬 Mesajlaş</button>
+             <button class="btn small" data-fact="map" data-id="${f.id}">🗺 Haritada Göster</button>
+             <button class="btn small" data-fact="rm" data-id="${f.id}" style="flex:0 0 54px;">🗑</button>`}
+      </div>`;
+    card.addEventListener("click",e=>{
+      if(e.target.closest("button")) return;
+      openChatWith(f.id);
+    });
+    box.appendChild(card);
+  });
+}
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+$("friendList").addEventListener("click",e=>{
+  const b=e.target.closest("[data-fact]"); if(!b) return;
+  const id=b.dataset.id, act=b.dataset.fact;
+  if(act==="chat") openChatWith(id);
+  else if(act==="map"){
+    const f=knownFriends[id]; if(!f) return;
+    viewingTrack=null; points=[]; setRouteLines(); refreshRoutePins(); renderTrackBtns();
+    switchView("map");
+    setTimeout(()=>map.setView([f.lat,f.lon],Math.max(map.getZoom(),15)),80);
+  }
+  else if(act==="rm"){ confirmRemoveFriendId=id; renderFriendsList(); }
+  else if(act==="rm-yes"){
+    Friends.removeFriend(id); confirmRemoveFriendId=null;
+    toast("Kişi kaldırıldı 🗑");
+  }
+  else if(act==="rm-no"){ confirmRemoveFriendId=null; renderFriendsList(); }
+});
+
+/* Sohbet görünümü */
+function openChatWith(peerId){
+  openPeerId=peerId;
+  switchView("chat");
+  renderChat();
+  Friends.markPeerRead(peerId);
+  renderChat();
+}
+function renderChat(){
+  if(!openPeerId) return;
+  const f=knownFriends[openPeerId];
+  const msgs=messages.filter(m=>m.peerId===openPeerId);
+  const displayName=f?f.name:((msgs.filter(m=>!m.mine).pop()||{}).senderName||"Arkadaş");
+  $("chatName").textContent=displayName;
+  const av=$("chatAvatar");
+  av.textContent=(displayName||"?").trim().charAt(0).toUpperCase()||"?";
+  av.style.background=colorForId(openPeerId);
+  let status="⚪ çevrimdışı olabilir";
+  if(f){
+    const stale=Date.now()-f.receivedMs>5*60*1000;
+    let dist="";
+    if(currentLoc) dist=" • "+fmtDist(haversine(currentLoc.lat,currentLoc.lon,f.lat,f.lon))+" uzakta";
+    status=`${stale?"⚪":"🟢"} ${lastSeenText(f.receivedMs)}${dist}`;
+  }
+  $("chatStatus").textContent=status;
+  $("chatMapBtn").style.display=f?"":"none";
+  const box=$("chatMsgs");
+  if(!msgs.length){
+    box.innerHTML=`<div style="text-align:center;color:var(--gray);padding:36px 10px;font-size:15px;">🧑‍🤝‍🧑 ${escapeHtml(displayName)} ile henüz mesaj yok<br>İlk mesajı yaz! 👋</div>`;
+    return;
+  }
+  box.innerHTML=msgs.map(m=>`
+    <div class="bubble-row ${m.mine?"mine":""}">
+      <div class="bubble">
+        <div class="bt">${escapeHtml(m.text)}</div>
+        <div class="btime">${fmtClock(m.tsMs)}</div>
+      </div>
+    </div>`).join("");
+  box.scrollTop=box.scrollHeight;
+}
+$("chatBackBtn").addEventListener("click",()=>{
+  openPeerId=null; switchView("friends"); renderFriendsList();
+});
+$("chatMapBtn").addEventListener("click",()=>{
+  const f=knownFriends[openPeerId]; if(!f) return;
+  openPeerId=null;
+  viewingTrack=null; points=[]; setRouteLines(); refreshRoutePins(); renderTrackBtns();
+  switchView("map");
+  setTimeout(()=>map.setView([f.lat,f.lon],Math.max(map.getZoom(),15)),80);
+});
+function sendCurrentChat(){
+  const input=$("chatInput");
+  const text=input.value.trim();
+  if(!text) return;
+  if(!roomCode||!sharing){ toast("Önce oda koduna katılın ve paylaşımı açın"); return; }
+  Friends.sendChat(text,openPeerId);
+  input.value="";
+  renderChat();
+  input.focus();
+}
+$("chatSendBtn").addEventListener("click",sendCurrentChat);
+$("chatInput").addEventListener("keydown",e=>{ if(e.key==="Enter") sendCurrentChat(); });
+
+/* Arkadaşlar kontrolleri */
+function refreshMyAvatar(){
+  const a=$("myAvatar");
+  a.textContent=(myName.trim().charAt(0).toUpperCase()||"?");
+}
+$("saveNameBtn").addEventListener("click",()=>{
+  myName=$("nameInput").value.trim().slice(0,24);
+  store.set("ont_name",myName); refreshMyAvatar();
+  Friends.publishForce();
+  toast("✓ Adın kaydedildi");
+});
+$("nameInput").addEventListener("input",e=>{
+  $("myAvatar").textContent=(e.target.value.trim().charAt(0).toUpperCase()||"?");
+});
+$("genCodeBtn").addEventListener("click",()=>{
+  const code=Friends.generateCode();
+  Friends.setCode(code);
+  toast("Yeni kod: "+code.toUpperCase());
+  if(sharing) Friends.publishForce();
+});
+$("copyCodeBtn").addEventListener("click",async()=>{
+  if(!roomCode){ toast("Önce kod üretin"); return; }
+  try{ await navigator.clipboard.writeText(roomCode.toUpperCase()); toast("Kod kopyalandı 📋"); }
+  catch(e){ prompt("Kod:",roomCode.toUpperCase()); }
+});
+$("shareCodeBtn").addEventListener("click",()=>{
+  if(!roomCode){ toast("Önce kod üretin"); return; }
+  const s=buildCodeShare(roomCode,myName); openShare(s[0],s[1]);
+});
+$("shareToggle").addEventListener("change",e=>{
+  const on=e.target.checked;
+  if(on&&!roomCode){
+    e.target.checked=false;
+    toast("Önce oda kodu üretin ya da bir koda katılın"); return;
+  }
+  Friends.setSharing(on);
+  if(on) toast("📍 Paylaşım açıldı");
+});
+$("joinBtn").addEventListener("click",()=>{
+  const code=Friends.normalize($("joinCodeInput").value);
+  if(code.length<4){ toast("Geçerli bir kod girin (en az 4 karakter)"); return; }
+  Friends.setCode(code);
+  Friends.setSharing(true);
+  toast("✓ Koda katıldın: "+code.toUpperCase());
+});
+
+/* ================= Başlatma ================= */
+function init(){
+  $("nameInput").value=myName;
+  refreshMyAvatar();
+  $("codeBox").textContent=roomCode?roomCode.toUpperCase():"—";
+  $("shareToggle").checked=sharing;
+  Friends.updateShareUI();
+  renderTrackBtns(); renderHistory(); renderFriendsList(); renderFriendPins(); updateBadges();
+  startWatch();
+  if(sharing&&roomCode){ Friends.startNet(); }
+  setInterval(()=>{
+    renderTrackBtnsLight();
+    if(openPeerId) renderChat();
+    else if($("view-friends").classList.contains("active")) renderFriendsList();
+    updateChip();
+  },30000);
+}
+function renderTrackBtnsLight(){ updateStats(); }
+init();
+</script>
+</body>
+</html>
