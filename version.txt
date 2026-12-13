@@ -1,2 +1,2 @@
-17
-ONT TAKİP 1.16 — Küçük uydu ikonu düzeltildi
+18
+ONT TAKİP 1.17 — Uydu ikonu başlık yanında (düzeltildi)
