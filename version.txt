@@ -1,2 +1,2 @@
-9
-ONT TAKİP 1.8 — Kodlar kalıcı: artık hiç değişmez
+10
+ONT TAKİP 1.9 — Kodlar veritabanında kalıcı saklanır

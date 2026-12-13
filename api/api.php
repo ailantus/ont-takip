@@ -104,6 +104,14 @@ function initSchema($pdo) {
         steps_month INTEGER NOT NULL DEFAULT 0,
         updated_at BIGINT NOT NULL DEFAULT 0
     )");
+    // Kalıcı kod kaydı: her kişisel kod buraya yazılır, cihaz silinse bile kaybolmaz
+    $pdo->exec("CREATE TABLE IF NOT EXISTS codes (
+        code VARCHAR(32) PRIMARY KEY,
+        device_id VARCHAR(64) NOT NULL DEFAULT '',
+        name VARCHAR(100) NOT NULL DEFAULT '',
+        created_at BIGINT NOT NULL DEFAULT 0,
+        updated_at BIGINT NOT NULL DEFAULT 0
+    )");
     // MySQL'de eski INT zaman damgalarını BIGINT'a çevir (ms cinsinden ts 32-bit'e sığmaz)
     if ($driver === 'mysql') {
         try {
@@ -121,6 +129,28 @@ function normalizeCode($raw) {
     $c = strtolower((string)$raw);
     $c = preg_replace('/[^a-z0-9]/', '', $c);
     return substr($c, 0, 32);
+}
+
+/** Kişisel kodu veritabanına kalıcı yazar (cihaz kayıtları silinse bile kod kaybolmaz). */
+function registerCode($pdo, $code, $deviceId, $name, $ts) {
+    $code = normalizeCode($code);
+    if (strlen($code) < 4) return;
+    $deviceId = substr(preg_replace('/[^a-zA-Z0-9\-]/', '', (string)$deviceId), 0, 64);
+    $name = mb_substr(trim(strip_tags((string)$name)), 0, 60);
+    $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+    if ($driver === 'mysql') {
+        $pdo->prepare('INSERT INTO codes (code, device_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE device_id = IF(VALUES(device_id) <> \'\', VALUES(device_id), device_id),
+            name = IF(VALUES(name) <> \'\', VALUES(name), name), updated_at = VALUES(updated_at)')
+            ->execute([$code, $deviceId, $name, $ts, $ts]);
+    } else {
+        $pdo->prepare('INSERT INTO codes (code, device_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(code) DO UPDATE SET
+            device_id = CASE WHEN EXCLUDED.device_id <> \'\' THEN EXCLUDED.device_id ELSE codes.device_id END,
+            name = CASE WHEN EXCLUDED.name <> \'\' THEN EXCLUDED.name ELSE codes.name END,
+            updated_at = EXCLUDED.updated_at')
+            ->execute([$code, $deviceId, $name, $ts, $ts]);
+    }
 }
 
 function generateCode($pdo) {
@@ -277,6 +307,7 @@ try {
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
                 ->execute([$code, $deviceId, $name, $lat, $lon, $acc, $tracking, $stNow, $stWeek, $stMonth, $ts]);
         }
+        registerCode($pdo, $code, $deviceId, $name, $ts);
         out(['ok' => true]);
     }
 
@@ -323,6 +354,7 @@ try {
         };
         $pdo->prepare('INSERT INTO messages (from_user, to_user, from_code, to_code, sender_name, text, ts, kind, device_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
             ->execute([$findId($fromCode), $findId($toCode), $fromCode, $toCode, $name, $text, $ts, $kind, $deviceId]);
+        registerCode($pdo, $fromCode, $deviceId, $name, $ts);
         out(['ok' => true]);
     }
 
@@ -341,6 +373,27 @@ try {
             ];
         }
         out(['ok' => true, 'messages' => $rows]);
+    }
+
+    // ---- Kalıcı kod kaydı (DB) ----
+    if ($action === 'code_register') {
+        $code = normalizeCode($body['code'] ?? '');
+        if (strlen($code) < 4) err('Geçersiz kod');
+        $deviceId = (string)($body['deviceId'] ?? '');
+        $name = (string)($body['name'] ?? '');
+        $ts = (int)($body['ts'] ?? (time() * 1000));
+        registerCode($pdo, $code, $deviceId, $name, $ts);
+        out(['ok' => true, 'code' => $code]);
+    }
+
+    if ($action === 'code_lookup') {
+        $code = normalizeCode($_GET['code'] ?? '');
+        if (strlen($code) < 4) err('Geçersiz kod');
+        $st = $pdo->prepare('SELECT * FROM codes WHERE code = ? LIMIT 1');
+        $st->execute([$code]);
+        $r = $st->fetch();
+        if (!$r) out(['ok' => true, 'found' => false]);
+        out(['ok' => true, 'found' => true, 'code' => $r['code'], 'deviceId' => $r['device_id'], 'name' => $r['name'], 'updated_at' => (int)$r['updated_at']]);
     }
 
     // Buradan sonrası oturum gerekli

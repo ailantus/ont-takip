@@ -1651,6 +1651,7 @@ $("saveNameBtn").addEventListener("click",()=>{
   myName=$("nameInput").value.trim().slice(0,24);
   store.set("ont_name",myName); refreshMyAvatar();
   if(Api.token) Api.call("profile",{name:myName},true).catch(()=>{});
+  Api.call("code_register",{code:myCode,deviceId:myId,name:myName,ts:Date.now()},false).catch(()=>{});
   Friends.publishForce();
   toast("✓ Adın kaydedildi");
 });
@@ -1839,6 +1840,8 @@ function init(){
   Friends.updateShareUI();
   renderTrackBtns(); renderHistory(); renderFriendsList(); renderLeaderboard(); renderFriendPins(); updateBadges();
   Api.probe().then(ok=>{ updateAccountBtn(); if(ok&&Api.token) return Api.call("me",{},true); }).then(d=>{ if(d) Api.applyBundle(d); }).catch(()=>{});
+  // Kodu veritabanına kalıcı kaydet (cihaz verisi silinse bile kaybolmaz)
+  if(myCode) Api.probe().then(ok=>{ if(ok) Api.call("code_register",{code:myCode,deviceId:myId,name:myName,ts:Date.now()},false).catch(()=>{}); }).catch(()=>{});
   document.querySelectorAll(".period-btn").forEach(b=>b.addEventListener("click",()=>{ leaderPeriod=+b.dataset.period; renderLeaderboard(); }));
   startWatch();
   if(sharing&&subscriptions.length){ Friends.startNet(); requestMotion(); }
