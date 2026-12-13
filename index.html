@@ -327,6 +327,7 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
         <div class="btn-row" style="margin-top:10px;">
           <button class="btn small" id="copyCodeBtn">📋 Kopyala</button>
           <button class="btn yellow small" id="shareCodeBtn">✉ Gmail</button>
+          <button class="btn green small" id="shareMyCodeBtn">📤 Kodumu Paylaş</button>
           <button class="btn small" id="shareAppBtn" style="background:#4d96ff;color:#fff;">📲 Uygulamayı Paylaş</button>
         </div>
       </div>
@@ -1319,6 +1320,13 @@ const Friends={
     const senderName=row.sender_name||"Arkadaş";
     const ts=row.ts||Date.now();
     if(row.kind==="friend_added"){
+      // Otomatik karşılıklı takip: beni ekleyen kişiyi ben de otomatik eklerim
+      if(fromCode&&fromCode!==myCode&&!subscriptions.includes(fromCode)){
+        subscriptions.push(fromCode);
+        store.set("ont_subs",subscriptions);
+        if(typeof Api!=="undefined"&&Api.token) Api.call("friends_add",{code:fromCode},true).catch(()=>{});
+        if(sharing){ this.startSub(fromCode); this.publishForce(); this.pollOnce(); }
+      }
       const text=`👥 ${senderName} kodunu girip seni ekledi — arkadaşsınız!`;
       if(!messages.some(m=>m.peerId===deviceId&&m.text===text)){
         messages.push({senderId:deviceId,senderName:senderName,text:text,tsMs:ts,mine:false,peerId:deviceId,read:true});
@@ -1725,6 +1733,10 @@ $("copyCodeBtn").addEventListener("click",async()=>{
 $("shareCodeBtn").addEventListener("click",()=>{
   if(!myCode){ toast("Kod henüz hazır değil"); return; }
   const s=buildCodeShare(myCode,myName); openShare(s[0],s[1]);
+});
+$("shareMyCodeBtn").addEventListener("click",()=>{
+  if(!myCode){ toast("Kod henüz hazır değil"); return; }
+  shareAnyApp("ONT TAKİP Kodum: "+myCode.toUpperCase(),"ONT TAKİP kodum: "+myCode.toUpperCase()+"\n\nUygulamayı indirip bu kodu girerseniz konumumu görebilirsiniz.\nİndirme: https://github.com/ailantus/ont-takip/releases/latest");
 });
 $("joinBtn").addEventListener("click",()=>{
   const err=Friends.addSubscription($("joinCodeInput").value);

@@ -1,2 +1,2 @@
-18
-ONT TAKİP 1.17 — Uydu ikonu başlık yanında (düzeltildi)
+20
+ONT TAKİP 1.19 — Kod paylaşımı + otomatik karşılıklı takip
