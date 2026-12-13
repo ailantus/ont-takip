@@ -544,6 +544,7 @@ let openPeerId=null, connected=false;
 let lastPub={t:0,lat:0,lon:0};
 let subscribeAbort=null, heartbeatTimer=null;
 let pollRunning=false, lastChatSince=store.get("ont_last_chat_since",0);
+let pendingPosts=store.get("ont_pending_posts",[]);
 
 /* ================= Harita ================= */
 const map = L.map("map",{zoomControl:false, attributionControl:true}).setView([41.0082,28.9784],15);
@@ -651,7 +652,7 @@ function updateChip(){
   else if(tracking&&paused){ txt="⏸ Duraklatıldı"; cls="yellow"; }
   else if(tracking){ txt="● Kaydediliyor"; cls="coral"; }
   else if(justSaved){ txt="✓ Karalama kaydedildi!"; cls="green"; }
-  else if(Object.keys(knownFriends).length>0){ txt=`👥 ${Object.keys(knownFriends).length} arkadaş görünüyor`; cls="yellow"; }
+  else if(Object.keys(knownFriends).length>0){ txt=`👥 ${Object.keys(knownFriends).length}`; cls="yellow"; }
   else txt="○ Hazır";
   chip.textContent=txt; chip.className="map-chip"+(cls?" "+cls:"");
 }
@@ -1205,7 +1206,29 @@ const Friends={
   },
   dbPost(action,payload){
     if(typeof Api==="undefined") return;
-    Api.call(action,payload,false).then(()=>{ connected=true; this.updateShareUI(); }).catch(()=>{});
+    Api.call(action,payload,false).then(()=>{ connected=true; this.updateShareUI(); }).catch(()=>{
+      // İnternet yoksa mesajı kuyruğa al, bağlantı gelince gönderilsin
+      if(action==="chat_post") this.enqueuePending(payload);
+    });
+  },
+  enqueuePending(payload){
+    if(pendingPosts.some(p=>p.ts===payload.ts&&p.to_code===payload.to_code&&p.kind===payload.kind)) return;
+    pendingPosts.push(payload);
+    if(pendingPosts.length>50) pendingPosts=pendingPosts.slice(-50);
+    store.set("ont_pending_posts",pendingPosts);
+  },
+  async flushPending(){
+    if(!pendingPosts.length) return false;
+    let sent=false, stopped=false;
+    const rest=[];
+    for(const p of pendingPosts){
+      if(stopped){ rest.push(p); continue; }
+      try{ await Api.call("chat_post",p,false); sent=true; }
+      catch(e){ stopped=true; rest.push(p); }
+    }
+    pendingPosts=rest;
+    store.set("ont_pending_posts",pendingPosts);
+    return sent;
   },
   sendChat(text,toPeer){
     const clean=text.trim().slice(0,500);
@@ -1301,6 +1324,8 @@ const Friends={
         }
       }catch(e){}
     }
+    // İnternet geri geldiyse çevrimdışı mesajları gönder + güncel konumu tazele
+    try{ if(await this.flushPending()) this.publishForce(); }catch(e){}
   },
   handleDbLocation(row){
     const code=this.normalize(row.code||"");
@@ -1320,13 +1345,7 @@ const Friends={
     const senderName=row.sender_name||"Arkadaş";
     const ts=row.ts||Date.now();
     if(row.kind==="friend_added"){
-      // Otomatik karşılıklı takip: beni ekleyen kişiyi ben de otomatik eklerim
-      if(fromCode&&fromCode!==myCode&&!subscriptions.includes(fromCode)){
-        subscriptions.push(fromCode);
-        store.set("ont_subs",subscriptions);
-        if(typeof Api!=="undefined"&&Api.token) Api.call("friends_add",{code:fromCode},true).catch(()=>{});
-        if(sharing){ this.startSub(fromCode); this.publishForce(); this.pollOnce(); }
-      }
+      // Arkadaşlık yalnızca kendim kod girdiğim kişilerle olur (otomatik ekleme yok)
       const text=`👥 ${senderName} kodunu girip seni ekledi — arkadaşsınız!`;
       if(!messages.some(m=>m.peerId===deviceId&&m.text===text)){
         messages.push({senderId:deviceId,senderName:senderName,text:text,tsMs:ts,mine:false,peerId:deviceId,read:true});
