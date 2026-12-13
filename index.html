@@ -1543,6 +1543,12 @@ function renderFriendsList(){
 function escapeHtml(s){
   return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
+function linkifyHtml(s){
+  return escapeHtml(s).replace(/https?:\/\/[^\s&lt;&quot;]+/g,u=>{
+    const label=u.includes("google.com/maps")?"📍 Konumu Haritada Gör":u;
+    return `<a href="${u}" target="_blank" rel="noopener" style="color:#1565c0;text-decoration:underline;font-weight:700;">${label}</a>`;
+  });
+}
 $("friendList").addEventListener("click",e=>{
   const b=e.target.closest("[data-fact]"); if(!b) return;
   const id=b.dataset.id, act=b.dataset.fact;
@@ -1602,7 +1608,7 @@ function renderChat(){
   box.innerHTML=msgs.map(m=>`
     <div class="bubble-row ${m.mine?"mine":""}">
       <div class="bubble">
-        <div class="bt">${escapeHtml(m.text)}</div>
+        <div class="bt">${linkifyHtml(m.text)}</div>
         <div class="btime">${fmtClock(m.tsMs)}</div>
       </div>
     </div>`).join("");
