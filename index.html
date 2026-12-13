@@ -1297,7 +1297,7 @@ const Friends={
   async pollOnce(){
     if(subscriptions.length){
       try{
-        const res=await fetch(Api.base+"?action=locations_get&codes="+encodeURIComponent(subscriptions.join(",")));
+        const res=await fetch(Api.base+"?action=locations_get&codes="+encodeURIComponent(subscriptions.join(",")),{credentials:"include"});
         const d=await res.json();
         if(d&&d.ok){
           connected=true; this.updateShareUI();
@@ -1307,7 +1307,7 @@ const Friends={
     }
     if(myCode){
       try{
-        const res=await fetch(Api.base+"?action=chat_fetch&code="+encodeURIComponent(myCode)+"&since="+lastChatSince);
+        const res=await fetch(Api.base+"?action=chat_fetch&code="+encodeURIComponent(myCode)+"&since="+lastChatSince,{credentials:"include"});
         const d=await res.json();
         if(d&&d.ok){
           connected=true; this.updateShareUI();
