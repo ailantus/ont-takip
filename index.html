@@ -322,7 +322,8 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
         </div>
         <label class="flabel" style="margin-top:12px;">SENİN KODUN</label>
         <div class="codebox" id="codeBox">—</div>
-        <div style="font-size:12px;color:var(--gray);margin-top:6px;">🔒 Kodun kalıcıdır, hiç değişmez</div>
+        <div style="font-size:12px;color:var(--gray);margin-top:6px;" id="codePermText">🔒 Kodun yalnızca BİR kez değiştirilebilir, sonra kalıcıdır</div>
+        <button class="btn blue small" id="changeCodeBtn" style="margin-top:8px;">🔄 Kodumu Değiştir (1 kez)</button>
         <div class="btn-row" style="margin-top:10px;">
           <button class="btn small" id="copyCodeBtn">📋 Kopyala</button>
           <button class="btn yellow small" id="shareCodeBtn">✉ Gmail</button>
@@ -1339,7 +1340,13 @@ const Friends={
     const senderName=row.sender_name||"Arkadaş";
     const ts=row.ts||Date.now();
     if(row.kind==="friend_added"){
-      // Arkadaşlık yalnızca kendim kod girdiğim kişilerle olur (otomatik ekleme yok)
+      // Karşılıklı takip: kodumu girip beni ekleyen kişiyi ben de otomatik eklerim
+      if(fromCode&&fromCode!==myCode&&!subscriptions.includes(fromCode)){
+        subscriptions.push(fromCode);
+        store.set("ont_subs",subscriptions);
+        if(typeof Api!=="undefined"&&Api.token) Api.call("friends_add",{code:fromCode},true).catch(()=>{});
+        if(sharing){ this.startSub(fromCode); this.publishForce(); this.pollOnce(); }
+      }
       const text=`👥 ${senderName} kodunu girip seni ekledi — arkadaşsınız!`;
       if(!messages.some(m=>m.peerId===deviceId&&m.text===text)){
         messages.push({senderId:deviceId,senderName:senderName,text:text,tsMs:ts,mine:false,peerId:deviceId,read:true});
@@ -1751,6 +1758,29 @@ $("shareMyCodeBtn").addEventListener("click",()=>{
   if(!myCode){ toast("Kod henüz hazır değil"); return; }
   shareAnyApp("ONT TAKİP Kodum: "+myCode.toUpperCase(),"ONT TAKİP kodum: "+myCode.toUpperCase()+"\n\nUygulamayı indirip bu kodu girerseniz konumumu görebilirsiniz.\nİndirme: https://github.com/ailantus/ont-takip/releases/latest");
 });
+function refreshChangeCodeBtn(){
+  const changed=store.get("ont_code_changed",false)===true;
+  const b=$("changeCodeBtn");
+  if(b) b.style.display=changed?"none":"";
+  const t=$("codePermText");
+  if(t&&changed) t.textContent="🔒 Kodun kalıcıdır, hiç değişmez";
+}
+$("changeCodeBtn").addEventListener("click",async()=>{
+  if(store.get("ont_code_changed",false)===true){ toast("Kod yalnızca bir kez değiştirilebilir"); return; }
+  if(!confirm("Kodun yalnızca BİR kez değiştirilebilir. Eski kod geçersiz olur; arkadaşların yeni kodunu tekrar eklemeli. Emin misin?")) return;
+  const old=myCode;
+  const nc=Friends.regenerateMyCode();
+  store.set("ont_code_changed",true);
+  refreshChangeCodeBtn();
+  try{
+    const d=await Api.call("code_change",{oldCode:old,code:nc,deviceId:myId,name:myName,ts:Date.now()},false);
+    toast("✓ Yeni kodun: "+String(d.code||nc).toUpperCase()+" — arkadaşlarına gönder!");
+  }catch(e){
+    toast("Yeni kodun: "+nc.toUpperCase()+" (sunucu kaydı yapılamadı, yine de geçerli)");
+    if(String(e.message||"").includes("bir kez")){ /* sunucu zaten değiştirilmiş diyor; yerel kod yine de değişti */ }
+  }
+  Friends.publishForce();
+});
 $("joinBtn").addEventListener("click",()=>{
   const err=Friends.addSubscription($("joinCodeInput").value);
   if(err){ toast(err); return; }
@@ -1924,6 +1954,10 @@ function init(){
   Friends.updateShareUI();
   renderTrackBtns(); renderHistory(); renderFriendsList(); renderLeaderboard(); renderFriendPins(); updateBadges();
   Api.probe().then(ok=>{ updateAccountBtn(); if(ok&&Api.token) return Api.call("me",{},true); }).then(d=>{ if(d) Api.applyBundle(d); }).catch(()=>{});
+  refreshChangeCodeBtn();
+  Api.probe().then(ok=>{ if(!ok) return null; return Api.call("code_status",{deviceId:myId},false); }).then(d=>{
+    if(d&&d.ok&&d.changed){ store.set("ont_code_changed",true); refreshChangeCodeBtn(); }
+  }).catch(()=>{});
   // Kodu veritabanına kalıcı kaydet (cihaz verisi silinse bile kaybolmaz)
   if(myCode) Api.probe().then(ok=>{ if(ok) Api.call("code_register",{code:myCode,deviceId:myId,name:myName,ts:Date.now()},false).catch(()=>{}); }).catch(()=>{});
   // Geçmişi veritabanından geri yükle + yereldeki eksikleri DB'ye gönder

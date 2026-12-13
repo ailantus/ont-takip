@@ -29,7 +29,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -240,11 +242,41 @@ fun FriendsScreen(
                 }
             }
             Spacer(Modifier.height(10.dp))
+            var showChangeConfirm by remember { mutableStateOf(false) }
+            var codeChanged by remember { mutableStateOf(FriendsManager.codeChangedOnce()) }
             Text(
-                "🔒 Kodun kalıcıdır, hiç değişmez",
+                if (codeChanged) "🔒 Kodun kalıcıdır, hiç değişmez" else "🔒 Kodun yalnızca BİR kez değiştirilebilir, sonra kalıcıdır",
                 fontSize = 12.sp, color = Color(0xFF6B6257),
                 modifier = Modifier.padding(top = 6.dp)
             )
+            if (!codeChanged) {
+                Spacer(Modifier.height(6.dp))
+                SketchButton("🔄 Kodumu Değiştir (1 kez)", Ui.Blue, Color.White, modifier = Modifier.width(230.dp), fontSize = 12, heightDp = 36) {
+                    showChangeConfirm = true
+                }
+            }
+            if (showChangeConfirm) {
+                AlertDialog(
+                    onDismissRequest = { showChangeConfirm = false },
+                    title = { Text("Kodunu değiştir?") },
+                    text = { Text("Kodun yalnızca BİR kez değiştirilebilir. Eski kodun geçersiz olur; arkadaşların yeni kodunu tekrar eklemeli. Emin misin?") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            showChangeConfirm = false
+                            val nc = FriendsManager.changeCodeOnce()
+                            if (nc != null) {
+                                codeChanged = true
+                                Toast.makeText(context, "Yeni kodun: ${nc.uppercase()} — arkadaşlarına gönder!", Toast.LENGTH_LONG).show()
+                            } else {
+                                Toast.makeText(context, "Kod yalnızca bir kez değiştirilebilir", Toast.LENGTH_LONG).show()
+                            }
+                        }) { Text("Evet, Değiştir") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showChangeConfirm = false }) { Text("Vazgeç") }
+                    }
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SketchButton("📋 Kopyala", Color.White, modifier = Modifier.weight(1f), fontSize = 13) {
                     if (myCode.isEmpty()) {

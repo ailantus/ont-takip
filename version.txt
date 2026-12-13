@@ -1,2 +1,2 @@
-23
-ONT TAKİP 1.22 — Konum paylaşımında OpenStreetMap bağlantısı kaldırıldı
+24
+ONT TAKİP 1.23 — Karşılıklı ekleme geri geldi; kod bir kez değiştirilebilir

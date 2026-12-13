@@ -132,8 +132,10 @@ function initSchema($pdo) {
         device_id VARCHAR(64) NOT NULL DEFAULT '',
         name VARCHAR(100) NOT NULL DEFAULT '',
         created_at BIGINT NOT NULL DEFAULT 0,
-        updated_at BIGINT NOT NULL DEFAULT 0
+        updated_at BIGINT NOT NULL DEFAULT 0,
+        code_changed INT NOT NULL DEFAULT 0
     )");
+    try { $pdo->exec("ALTER TABLE codes ADD COLUMN code_changed INT NOT NULL DEFAULT 0"); } catch (Exception $e) { /* zaten var */ }
     // MySQL'de eski INT zaman damgalarını BIGINT'a çevir (ms cinsinden ts 32-bit'e sığmaz)
     if ($driver === 'mysql') {
         try {
@@ -485,6 +487,31 @@ try {
         if (strlen($code) < 4 || $clientId === '') err('Geçersiz istek');
         $pdo->prepare('DELETE FROM tracks WHERE code = ? AND client_id = ?')->execute([$code, $clientId]);
         out(['ok' => true]);
+    }
+
+    // ---- Kod değiştirme: cihaz başına yalnızca BİR kez ----
+    if ($action === 'code_change') {
+        $oldCode = normalizeCode($body['oldCode'] ?? '');
+        $newCode = normalizeCode($body['code'] ?? '');
+        $deviceId = substr(preg_replace('/[^a-zA-Z0-9\-]/', '', (string)($body['deviceId'] ?? '')), 0, 64);
+        $name = (string)($body['name'] ?? '');
+        $ts = (int)($body['ts'] ?? (time() * 1000));
+        if (strlen($newCode) < 4 || $deviceId === '') err('Geçersiz istek');
+        if ($newCode === $oldCode) err('Yeni kod eskisiyle aynı olamaz');
+        $st = $pdo->prepare('SELECT COUNT(*) FROM codes WHERE device_id = ? AND code_changed = 1');
+        $st->execute([$deviceId]);
+        if ((int)$st->fetchColumn() > 0) err('Kod yalnızca bir kez değiştirilebilir');
+        registerCode($pdo, $newCode, $deviceId, $name, $ts);
+        $pdo->prepare('UPDATE codes SET code_changed = 1 WHERE code = ?')->execute([$newCode]);
+        out(['ok' => true, 'code' => $newCode]);
+    }
+
+    if ($action === 'code_status') {
+        $deviceId = substr(preg_replace('/[^a-zA-Z0-9\-]/', '', (string)($_GET['deviceId'] ?? ($body['deviceId'] ?? ''))), 0, 64);
+        if ($deviceId === '') err('Geçersiz cihaz');
+        $st = $pdo->prepare('SELECT COUNT(*) FROM codes WHERE device_id = ? AND code_changed = 1');
+        $st->execute([$deviceId]);
+        out(['ok' => true, 'changed' => ((int)$st->fetchColumn() > 0)]);
     }
 
     // Buradan sonrası oturum gerekli

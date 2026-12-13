@@ -391,6 +391,42 @@ object FriendsManager {
         return code
     }
 
+    fun codeChangedOnce(): Boolean = try {
+        prefs().getBoolean("code_changed_once", false)
+    } catch (_: Exception) {
+        false
+    }
+
+    /** Kodu yalnızca BİR kez değiştirir. Başarılıysa yeni kodu, değilse null döner. */
+    fun changeCodeOnce(): String? {
+        if (codeChangedOnce()) return null
+        val old = myCode.value
+        val newCode = regenerateMyCode()
+        try { prefs().edit().putBoolean("code_changed_once", true).apply() } catch (_: Exception) {}
+        val payload = JSONObject().apply {
+            put("oldCode", old)
+            put("code", newCode)
+            put("deviceId", myId)
+            put("name", myName.value)
+            put("ts", System.currentTimeMillis())
+        }
+        executor.execute {
+            try { runBlocking { AccountSync.dbPost("code_change", payload) } }
+            catch (_: Exception) {
+            }
+            // Hesap giriş yapılmışsa sunucudaki kullanıcı kodu da güncellensin
+            try {
+                if (AccountSync.isLoggedIn()) {
+                    runBlocking { AccountSync.call("set_code", JSONObject().put("code", newCode), true) }
+                }
+            } catch (_: Exception) {
+            }
+        }
+        registerCodeNow()
+        if (sharing.value) publishForce()
+        return newCode
+    }
+
     /** Kişi ekle: yalnızca kodu girilen kişiyle arkadaş olunur. Hata varsa mesajı döner. */
     fun addSubscription(rawCode: String): String? {
         val code = normalizeCode(rawCode)
@@ -682,8 +718,17 @@ object FriendsManager {
                 )).takeLast(200)
                 persistChat()
             }
-            // Not: Arkadaşlık yalnızca kendim kod girdiğim kişilerle olur (otomatik ekleme yok);
-            // karşı tarafın kodu kendisinde kayıtlıysa sohbet için peerCodes kullanılır.
+            // Karşılıklı takip: kodumu girip beni ekleyen kişiyi ben de otomatik eklerim
+            if (fromCode.isNotEmpty() && fromCode != myCode.value && !subscriptions.value.contains(fromCode)) {
+                subscriptions.value = subscriptions.value + fromCode
+                persistSubs()
+                AccountSync.enqueueFriendAdd(fromCode)
+                if (sharing.value) {
+                    startSub(fromCode)
+                    publishForce()
+                    pollNow()
+                }
+            }
             postFriendNotification(senderName, deviceId)
             return
         }
