@@ -84,7 +84,25 @@ function initSchema($pdo) {
         to_code VARCHAR(32) NOT NULL DEFAULT '',
         sender_name VARCHAR(100) NOT NULL DEFAULT '',
         text TEXT NOT NULL,
-        ts INTEGER NOT NULL DEFAULT 0
+        ts INTEGER NOT NULL DEFAULT 0,
+        kind VARCHAR(20) NOT NULL DEFAULT 'chat',
+        device_id VARCHAR(64) NOT NULL DEFAULT ''
+    )");
+    // Eski kurulumlarda kind/device_id sütunu yoksa ekle
+    try { $pdo->exec("ALTER TABLE messages ADD COLUMN kind VARCHAR(20) NOT NULL DEFAULT 'chat'"); } catch (Exception $e) { /* zaten var */ }
+    try { $pdo->exec("ALTER TABLE messages ADD COLUMN device_id VARCHAR(64) NOT NULL DEFAULT ''"); } catch (Exception $e) { /* zaten var */ }
+    $pdo->exec("CREATE TABLE IF NOT EXISTS locations (
+        code VARCHAR(32) PRIMARY KEY,
+        device_id VARCHAR(64) NOT NULL DEFAULT '',
+        name VARCHAR(100) NOT NULL DEFAULT '',
+        lat REAL NOT NULL DEFAULT 0,
+        lon REAL NOT NULL DEFAULT 0,
+        acc REAL NOT NULL DEFAULT -1,
+        tracking INTEGER NOT NULL DEFAULT 0,
+        steps_today INTEGER NOT NULL DEFAULT 0,
+        steps_week INTEGER NOT NULL DEFAULT 0,
+        steps_month INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL DEFAULT 0
     )");
 }
 
@@ -221,6 +239,99 @@ try {
         out(bundle($pdo, $u));
     }
 
+    // ---- Cihaz kodu ile çalışan herkese açık uçlar (ntfy yerine DB taşıma) ----
+    if ($action === 'location_report') {
+        $code = normalizeCode($body['code'] ?? '');
+        if (strlen($code) < 4) err('Geçersiz kod');
+        $deviceId = substr(preg_replace('/[^a-zA-Z0-9\-]/', '', (string)($body['deviceId'] ?? '')), 0, 64);
+        $name = mb_substr(trim(strip_tags((string)($body['name'] ?? ''))), 0, 60);
+        $lat = (float)($body['lat'] ?? 0);
+        $lon = (float)($body['lon'] ?? 0);
+        $acc = (float)($body['acc'] ?? -1);
+        $tracking = !empty($body['tracking']) ? 1 : 0;
+        $stNow = (int)($body['stepsToday'] ?? 0);
+        $stWeek = (int)($body['stepsWeek'] ?? 0);
+        $stMonth = (int)($body['stepsMonth'] ?? 0);
+        $ts = (int)($body['ts'] ?? (time() * 1000));
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if ($driver === 'mysql') {
+            $pdo->prepare('INSERT INTO locations (code, device_id, name, lat, lon, acc, tracking, steps_today, steps_week, steps_month, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE device_id = VALUES(device_id), name = VALUES(name), lat = VALUES(lat), lon = VALUES(lon),
+                acc = VALUES(acc), tracking = VALUES(tracking), steps_today = VALUES(steps_today), steps_week = VALUES(steps_week),
+                steps_month = VALUES(steps_month), updated_at = VALUES(updated_at)')
+                ->execute([$code, $deviceId, $name, $lat, $lon, $acc, $tracking, $stNow, $stWeek, $stMonth, $ts]);
+        } else {
+            $pdo->prepare('INSERT OR REPLACE INTO locations (code, device_id, name, lat, lon, acc, tracking, steps_today, steps_week, steps_month, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$code, $deviceId, $name, $lat, $lon, $acc, $tracking, $stNow, $stWeek, $stMonth, $ts]);
+        }
+        out(['ok' => true]);
+    }
+
+    if ($action === 'locations_get') {
+        $codesRaw = (string)($_GET['codes'] ?? '');
+        $codes = [];
+        foreach (explode(',', $codesRaw) as $c) {
+            $n = normalizeCode($c);
+            if (strlen($n) >= 4) $codes[] = $n;
+        }
+        $codes = array_slice(array_unique($codes), 0, 20);
+        if (!$codes) out(['ok' => true, 'locations' => []]);
+        $marks = implode(',', array_fill(0, count($codes), '?'));
+        $st = $pdo->prepare("SELECT * FROM locations WHERE code IN ($marks)");
+        $st->execute($codes);
+        $rows = [];
+        foreach ($st->fetchAll() as $r) {
+            $rows[] = [
+                'code' => $r['code'], 'deviceId' => $r['device_id'], 'name' => $r['name'],
+                'lat' => (float)$r['lat'], 'lon' => (float)$r['lon'], 'acc' => (float)$r['acc'],
+                'tracking' => ((int)$r['tracking']) === 1,
+                'stepsToday' => (int)$r['steps_today'], 'stepsWeek' => (int)$r['steps_week'], 'stepsMonth' => (int)$r['steps_month'],
+                'ts' => (int)$r['updated_at'],
+            ];
+        }
+        out(['ok' => true, 'locations' => $rows]);
+    }
+
+    if ($action === 'chat_post') {
+        $fromCode = normalizeCode($body['from_code'] ?? '');
+        $toCode = normalizeCode($body['to_code'] ?? '');
+        $deviceId = substr(preg_replace('/[^a-zA-Z0-9\-]/', '', (string)($body['deviceId'] ?? '')), 0, 64);
+        $name = mb_substr(trim(strip_tags((string)($body['name'] ?? ''))), 0, 60);
+        $text = mb_substr(trim((string)($body['text'] ?? '')), 0, 500);
+        $ts = (int)($body['ts'] ?? (time() * 1000));
+        $kind = in_array(($body['kind'] ?? 'chat'), ['chat', 'friend_added'], true) ? $body['kind'] : 'chat';
+        if (strlen($fromCode) < 4 || strlen($toCode) < 4) err('Geçersiz kod');
+        if ($kind === 'chat' && $text === '') err('Mesaj boş olamaz');
+        $findId = function ($code) use ($pdo) {
+            $s = $pdo->prepare('SELECT id FROM users WHERE my_code = ? LIMIT 1');
+            $s->execute([$code]);
+            $r = $s->fetch();
+            return $r ? (int)$r['id'] : null;
+        };
+        $pdo->prepare('INSERT INTO messages (from_user, to_user, from_code, to_code, sender_name, text, ts, kind, device_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$findId($fromCode), $findId($toCode), $fromCode, $toCode, $name, $text, $ts, $kind, $deviceId]);
+        out(['ok' => true]);
+    }
+
+    if ($action === 'chat_fetch') {
+        $code = normalizeCode($_GET['code'] ?? '');
+        $since = (int)($_GET['since'] ?? 0);
+        if (strlen($code) < 4) err('Geçersiz kod');
+        $st = $pdo->prepare('SELECT * FROM messages WHERE to_code = ? AND ts > ? ORDER BY ts ASC LIMIT 200');
+        $st->execute([$code, $since]);
+        $rows = [];
+        foreach ($st->fetchAll() as $r) {
+            $rows[] = [
+                'id' => (int)$r['id'], 'from_code' => $r['from_code'], 'to_code' => $r['to_code'],
+                'sender_name' => $r['sender_name'], 'text' => $r['text'],
+                'ts' => (int)$r['ts'], 'kind' => $r['kind'] ?? 'chat', 'deviceId' => $r['device_id'] ?? '',
+            ];
+        }
+        out(['ok' => true, 'messages' => $rows]);
+    }
+
     // Buradan sonrası oturum gerekli
     $me = authUser($pdo, $body);
     $myId = (int)$me['id'];
@@ -243,6 +354,19 @@ try {
         $pdo->prepare('UPDATE users SET my_code = ? WHERE id = ?')->execute([$code, $myId]);
         $me['my_code'] = $code;
         out(bundle($pdo, $me));
+    }
+
+    if ($action === 'set_code') {
+        // Cihazın mevcut kişisel kodunu hesaba bağlar (Android eşleştirme için)
+        $code = normalizeCode($body['code'] ?? '');
+        if (strlen($code) < 4) err('Geçerli bir kod girin (en az 4 karakter)');
+        $st = $pdo->prepare('SELECT id FROM users WHERE my_code = ? AND id != ? LIMIT 1');
+        $st->execute([$code, $myId]);
+        if ($st->fetch()) err('Bu kod başka bir hesap tarafından kullanılıyor');
+        $pdo->prepare('UPDATE users SET my_code = ? WHERE id = ?')->execute([$code, $myId]);
+        $fresh = $pdo->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
+        $fresh->execute([$myId]);
+        out(bundle($pdo, $fresh->fetch()));
     }
 
     if ($action === 'friends_add') {
@@ -309,8 +433,8 @@ try {
 
     if ($action === 'messages_get') {
         $peerCode = normalizeCode($body['peer_code'] ?? '');
-        $st = $pdo->prepare('SELECT * FROM messages WHERE (from_user = ? AND to_code = ?) OR (to_user = ? AND from_code = ?) ORDER BY ts ASC LIMIT 300');
-        $st->execute([$myId, $peerCode, $myId, $peerCode]);
+        $st = $pdo->prepare('SELECT * FROM messages WHERE (from_user = ? AND to_code = ?) OR (to_user = ? AND from_code = ?) OR (from_code = ? AND to_code = ?) OR (to_code = ? AND from_code = ?) ORDER BY ts ASC LIMIT 300');
+        $st->execute([$myId, $peerCode, $myId, $peerCode, $me['my_code'], $peerCode, $me['my_code'], $peerCode]);
         $rows = [];
         foreach ($st->fetchAll() as $r) {
             $rows[] = [
@@ -319,7 +443,9 @@ try {
                 'sender_name' => $r['sender_name'],
                 'text' => $r['text'],
                 'ts' => (int)$r['ts'],
-                'mine' => ((int)($r['from_user'] ?? 0) === $myId),
+                'kind' => $r['kind'] ?? 'chat',
+                'deviceId' => $r['device_id'] ?? '',
+                'mine' => ((int)($r['from_user'] ?? 0) === $myId) || ($r['from_code'] === $me['my_code']),
             ];
         }
         out(['ok' => true, 'messages' => $rows]);

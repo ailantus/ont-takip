@@ -330,7 +330,7 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
             <div style="font-size:16px;font-weight:700;">Konum + mesaj paylaşımı</div>
             <div id="shareStatus" style="font-size:13px;color:var(--gray);">⚪ Paylaşım kapalı</div>
           </div>
-          <label class="switch"><input type="checkbox" id="shareToggle"><span class="tk"></span></label>
+
         </div>
         <p class="hint">Paylaşım açıkken konumun (10 sn'de bir / hareket edince) arkadaşlarına yayınlanır. Aynı kod Android uygulaması ile de çalışır.</p>
       </div>
@@ -347,7 +347,7 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
 
       <div class="card">
         <div style="font-size:16px;font-weight:700;">Kişi Ekle (onun kodunu gir)</div>
-        <p class="hint" style="margin-top:2px;">Yalnızca kodunu girdiğin kişi arkadaşın olur. Onun da senin kodunu girmesi gerekir.</p>
+        <p class="hint" style="margin-top:2px;">Kodunu girdiğin kişiyi hemen görürsün, onay gerekmez. Karşılıklı görünmek için o da senin kodunu girmeli.</p>
         <div style="display:flex;gap:10px;margin-top:8px;align-items:stretch;">
           <div style="flex:1;"><input type="text" id="joinCodeInput" placeholder="Örn: AB3K9PXQ" maxlength="16" style="text-transform:uppercase;"></div>
           <button class="btn green" id="joinBtn" style="flex:0 0 auto;">Ekle</button>
@@ -522,7 +522,7 @@ if(!myCode){
 }
 let subscriptions = store.get("ont_subs",[]);
 let peerCodes = store.get("ont_peer_codes",{});
-let sharing = store.get("ont_sharing",false)===true;
+let sharing = true; // Paylaşım sürekli açık; kapatma anahtarı yok
 let knownFriends = store.get("ont_friends",{}); // id -> friend
 let messages = store.get("ont_messages",[]);
 let tracks = store.get("ont_tracks",[]);
@@ -534,6 +534,7 @@ let panelExpanded=false, leaderPeriod=0;
 let openPeerId=null, connected=false;
 let lastPub={t:0,lat:0,lon:0};
 let subscribeAbort=null, heartbeatTimer=null;
+let pollRunning=false, lastChatSince=store.get("ont_last_chat_since",0);
 
 /* ================= Harita ================= */
 const map = L.map("map",{zoomControl:false, attributionControl:true}).setView([41.0082,28.9784],15);
@@ -1095,7 +1096,7 @@ const Friends={
     subscriptions.push(n);
     store.set("ont_subs",subscriptions);
     if(typeof Api!=="undefined"&&Api.token) Api.call("friends_add",{code:n},true).then(d=>Api.applyServerFriends(d.friends)).catch(()=>{});
-    this.postTo("onttakip-"+n,{app:"onttakip-friend-v1",kind:"friend_added",id:myId,from:myCode,name:myDisplayName(),ts:Date.now()});
+    this.dbPost("chat_post",{from_code:myCode,to_code:n,deviceId:myId,name:myDisplayName(),text:"",kind:"friend_added",ts:Date.now()});
     if(sharing){ this.startSub(n); this.publishForce(); }
     this.updateShareUI();
     return null;
@@ -1127,12 +1128,11 @@ const Friends={
     this.updateShareUI();
   },
   updateShareUI(){
-    $("shareToggle").checked=sharing;
     $("codeBox").textContent=myCode?myCode.toUpperCase():"—";
     const st=$("shareStatus");
     if(sharing&&subscriptions.length&&connected) st.textContent="🟢 Bağlı — arkadaşların seni görüyor";
     else if(sharing&&subscriptions.length) st.textContent="🟡 Bağlanılıyor…";
-    else if(sharing) st.textContent="⚪ Önce bir kişinin kodunu ekleyin";
+    else if(sharing) st.textContent="🟢 Açık — kodunuzu ekleyenler sizi görür";
     else st.textContent="⚪ Paylaşım kapalı";
   },
   startNet(){
@@ -1148,11 +1148,10 @@ const Friends={
     this.updateShareUI();
   },
   startSub(code){
-    if(subAborts[code]) return;
-    this.subscribeLoop(code);
+    this.startPolling();
   },
   maybePublish(p){
-    if(!sharing||!subscriptions.length) return;
+    if(!sharing) return;
     const now=Date.now();
     const moved=lastPub.t?haversine(lastPub.lat,lastPub.lon,p.lat,p.lon):Infinity;
     if(now-lastPub.t<60000) return;
@@ -1161,17 +1160,18 @@ const Friends={
     this.publishLocation(p);
   },
   publishForce(){
-    if(!sharing||!subscriptions.length||!currentLoc) return;
+    if(!sharing||!currentLoc) return;
     lastPub={t:Date.now(),lat:currentLoc.lat,lon:currentLoc.lon};
     this.publishLocation(currentLoc);
   },
-  async publishLocation(p){
+  publishLocation(p){
     const st=stepTotals();
-    const payload={app:"onttakip-friend-v1",kind:"location",id:myId,from:myCode,name:myDisplayName(),lat:p.lat,lon:p.lon,acc:p.acc,ts:Date.now(),tracking:tracking&&!paused,stepsToday:st[0],stepsWeek:st[1],stepsMonth:st[2]};
-    for(const code of subscriptions.slice()){
-      const t=await pairTopic(myCode,code);
-      this.postTo(t,payload);
-    }
+    const payload={code:myCode,deviceId:myId,name:myDisplayName(),lat:p.lat,lon:p.lon,acc:p.acc,tracking:tracking&&!paused,stepsToday:st[0],stepsWeek:st[1],stepsMonth:st[2],ts:Date.now()};
+    this.dbPost("location_report",payload);
+  },
+  dbPost(action,payload){
+    if(typeof Api==="undefined") return;
+    Api.call(action,payload,false).then(()=>{ connected=true; this.updateShareUI(); }).catch(()=>{});
   },
   sendChat(text,toPeer){
     const clean=text.trim().slice(0,500);
@@ -1183,7 +1183,7 @@ const Friends={
     this.saveMessages();
     if(Api.token) Api.call("messages_save",{peer_code:peerCode,text:clean,ts:msg.tsMs,mine:true},true).catch(()=>{});
     const payload={app:"onttakip-friend-v1",kind:"chat",id:myId,from:myCode,to:toPeer,name:myDisplayName(),text:clean,ts:msg.tsMs};
-    this.postTo("onttakip-"+peerCode,payload);
+    this.dbPost("chat_post",{from_code:myCode,to_code:peerCode,deviceId:myId,name:myDisplayName(),text:clean,kind:"chat",ts:msg.tsMs});
     renderChat();
   },
   postTo(topic,payload,retry){
@@ -1198,37 +1198,84 @@ const Friends={
       }).catch(()=>{});
     }catch(e){}
   },
-  async subscribeLoop(code){
-    const ac=new AbortController(); subAborts[code]=ac;
-    while(sharing&&subscriptions.includes(code)&&!ac.signal.aborted){
-      try{
-        const topic=code===myCode ? "onttakip-"+code : await pairTopic(myCode,code);
-        if(ac.signal.aborted) break;
-        const resp=await fetch(`https://ntfy.sh/${topic}/json`,{signal:ac.signal,headers:{"Accept":"application/json"}});
-        if(!resp.ok||!resp.body) throw new Error("bad response");
-        connectedCodes.add(code); connected=true; this.updateShareUI();
-        const reader=resp.body.getReader();
-        const dec=new TextDecoder();
-        let buf="";
-        while(true){
-          const {value,done}=await reader.read();
-          if(done) break;
-          buf+=dec.decode(value,{stream:true});
-          let idx;
-          while((idx=buf.indexOf("\n"))>=0){
-            const line=buf.slice(0,idx).trim(); buf=buf.slice(idx+1);
-            if(line) this.handleLine(line,code);
-          }
-        }
-      }catch(e){
-        if(ac.signal.aborted) break;
+  startPolling(){
+    if(pollRunning) return;
+    pollRunning=true;
+    const loop=async()=>{
+      while(sharing){
+        try{ await this.pollOnce(); }catch(e){}
+        await new Promise(r=>setTimeout(r,20000));
       }
-      connectedCodes.delete(code); connected=connectedCodes.size>0; this.updateShareUI();
-      if(!sharing||!subscriptions.includes(code)||ac.signal.aborted) break;
-      await new Promise(r=>setTimeout(r,3000));
+      pollRunning=false; connected=false; this.updateShareUI();
+    };
+    loop();
+  },
+  async pollOnce(){
+    if(subscriptions.length){
+      try{
+        const res=await fetch(Api.base+"?action=locations_get&codes="+encodeURIComponent(subscriptions.join(",")));
+        const d=await res.json();
+        if(d&&d.ok){
+          connected=true; this.updateShareUI();
+          (d.locations||[]).forEach(row=>this.handleDbLocation(row));
+        }
+      }catch(e){}
     }
-    delete subAborts[code];
-    connectedCodes.delete(code); connected=connectedCodes.size>0; this.updateShareUI();
+    if(myCode){
+      try{
+        const res=await fetch(Api.base+"?action=chat_fetch&code="+encodeURIComponent(myCode)+"&since="+lastChatSince);
+        const d=await res.json();
+        if(d&&d.ok){
+          connected=true; this.updateShareUI();
+          (d.messages||[]).forEach(row=>{
+            this.handleDbChat(row);
+            if(row.ts>lastChatSince) lastChatSince=row.ts;
+          });
+          store.set("ont_last_chat_since",lastChatSince);
+        }
+      }catch(e){}
+    }
+  },
+  handleDbLocation(row){
+    const code=this.normalize(row.code||"");
+    const deviceId=row.deviceId||"";
+    if(!code||!deviceId||deviceId===myId) return;
+    peerCodes[deviceId]=code; this.savePeerCodes();
+    const f={id:deviceId,name:row.name||"Arkadaş",lat:Number(row.lat),lon:Number(row.lon),acc:(row.acc!=null?Number(row.acc):-1),tsMs:row.ts||Date.now(),receivedMs:row.ts||Date.now(),code:code,stepsToday:Number(row.stepsToday||0),stepsWeek:Number(row.stepsWeek||0),stepsMonth:Number(row.stepsMonth||0)};
+    knownFriends[deviceId]=f;
+    this.saveKnown();
+    renderFriendPins(); renderFriendsList(); renderLeaderboard(); updateChip();
+  },
+  handleDbChat(row){
+    const deviceId=row.deviceId||"";
+    if(!deviceId||deviceId===myId) return;
+    const fromCode=this.normalize(row.from_code||"");
+    if(fromCode){ peerCodes[deviceId]=fromCode; this.savePeerCodes(); }
+    const senderName=row.sender_name||"Arkadaş";
+    const ts=row.ts||Date.now();
+    if(row.kind==="friend_added"){
+      const text=`👥 ${senderName} kodunu girip seni ekledi — arkadaşsınız!`;
+      if(!messages.some(m=>m.peerId===deviceId&&m.text===text)){
+        messages.push({senderId:deviceId,senderName:senderName,text:text,tsMs:ts,mine:false,peerId:deviceId,read:true});
+        if(messages.length>200) messages=messages.slice(-200);
+        this.saveMessages();
+      }
+      notifyFriendAdded(senderName,deviceId);
+      if(openPeerId===deviceId) renderChat();
+      return;
+    }
+    const text=String(row.text||"").slice(0,500);
+    if(!text) return;
+    if(messages.some(m=>m.peerId===deviceId&&m.tsMs===ts&&m.text===text&&!m.mine)) return;
+    const isOpen = openPeerId===deviceId && document.visibilityState==="visible";
+    const msg={senderId:deviceId,senderName:senderName,text:text,tsMs:ts,mine:false,peerId:deviceId,read:isOpen};
+    messages.push(msg); if(messages.length>200) messages=messages.slice(-200);
+    this.saveMessages();
+    if(Api.token) Api.call("messages_save",{peer_code:fromCode,text:text,ts:ts,mine:false,sender_name:senderName},true).catch(()=>{});
+    updateBadges();
+    if(openPeerId===deviceId) renderChat();
+    renderFriendsList();
+    if(!isOpen) notifyNewMessage(msg);
   },
   handleLine(line,sourceCode){
     let outer; try{ outer=JSON.parse(line); }catch(e){ return; }
@@ -1452,7 +1499,7 @@ function renderFriendsList(){
         <div class="avatar" style="background:#9A917F;">?</div>
         <div style="flex:1;min-width:0;">
           <div style="font-family:ui-monospace,monospace;font-weight:900;font-size:16px;">${code.toUpperCase()}</div>
-          <div style="font-size:12px;color:var(--gray);">⏳ Bekleniyor — kişi de senin kodunu girince görünür</div>
+          <div style="font-size:12px;color:var(--gray);">⏳ Konum bekleniyor — kişi uygulamayı açınca görünür</div>
         </div>
       </div>
       <div class="btn-row" style="margin-top:10px;">
@@ -1591,15 +1638,6 @@ $("copyCodeBtn").addEventListener("click",async()=>{
 $("shareCodeBtn").addEventListener("click",()=>{
   if(!myCode){ toast("Kod henüz hazır değil"); return; }
   const s=buildCodeShare(myCode,myName); openShare(s[0],s[1]);
-});
-$("shareToggle").addEventListener("change",e=>{
-  const on=e.target.checked;
-  if(on&&!subscriptions.length){
-    e.target.checked=false;
-    toast("Önce bir kişinin kodunu girip ekleyin"); return;
-  }
-  Friends.setSharing(on);
-  if(on) toast("📍 Paylaşım açıldı");
 });
 $("joinBtn").addEventListener("click",()=>{
   const err=Friends.addSubscription($("joinCodeInput").value);
@@ -1768,7 +1806,6 @@ function init(){
   $("nameInput").value=myName;
   refreshMyAvatar();
   $("codeBox").textContent=myCode?myCode.toUpperCase():"—";
-  $("shareToggle").checked=sharing;
   Friends.updateShareUI();
   renderTrackBtns(); renderHistory(); renderFriendsList(); renderLeaderboard(); renderFriendPins(); updateBadges();
   Api.probe().then(ok=>{ updateAccountBtn(); if(ok&&Api.token) return Api.call("me",{},true); }).then(d=>{ if(d) Api.applyBundle(d); }).catch(()=>{});
