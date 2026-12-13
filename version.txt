@@ -1,2 +1,2 @@
-7
-ONT TAKİP 1.6 — Buradayım bildirimi, tıklanabilir konum bağlantısı, sürekli açık paylaşım
+8
+ONT TAKİP 1.7 — Kod girilince kişi anında eklenir (anlık yoklama)

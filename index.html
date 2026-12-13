@@ -1098,7 +1098,7 @@ const Friends={
     store.set("ont_subs",subscriptions);
     if(typeof Api!=="undefined"&&Api.token) Api.call("friends_add",{code:n},true).then(d=>Api.applyServerFriends(d.friends)).catch(()=>{});
     this.dbPost("chat_post",{from_code:myCode,to_code:n,deviceId:myId,name:myDisplayName(),text:"",kind:"friend_added",ts:Date.now()});
-    if(sharing){ this.startSub(n); this.publishForce(); }
+    if(sharing){ this.startSub(n); this.publishForce(); this.pollOnce(); }
     this.updateShareUI();
     return null;
   },
@@ -1220,7 +1220,7 @@ const Friends={
     const loop=async()=>{
       while(sharing){
         try{ await this.pollOnce(); }catch(e){}
-        await new Promise(r=>setTimeout(r,20000));
+        await new Promise(r=>setTimeout(r,10000));
       }
       pollRunning=false; connected=false; this.updateShareUI();
     };
