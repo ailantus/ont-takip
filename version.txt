@@ -1,2 +1,2 @@
-15
-ONT TAKİP 1.14 — Uydu göstergesi başlığın yanında: şekil + sayı
+16
+ONT TAKİP 1.15 — Diğer uygulamalarla konum ve uygulama paylaşımı; küçük uydu ikonu; Türkçe mesajlar

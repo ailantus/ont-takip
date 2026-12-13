@@ -98,7 +98,7 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
 .map-chip.yellow{background:var(--yellow);}
 .map-chip.green{background:var(--green);}
 .map-controls{position:absolute; top:12px; right:12px; z-index:600; display:flex; flex-direction:column; gap:10px;}
-.gps-chip{background:#fff;border:2px solid var(--ink);border-radius:999px;padding:6px 10px;font-size:12px;font-weight:700;box-shadow:3px 3px 0 #2b2b2b26;align-self:flex-end;white-space:nowrap;font-family:inherit;}
+.gps-chip{background:#fff;border:1.5px solid var(--ink);border-radius:999px;padding:2px 8px;font-size:11px;font-weight:700;align-self:center;white-space:nowrap;font-family:inherit;line-height:1.5;}
 .mbtn{
   width:48px;height:48px; border-radius:50%; border:2px solid var(--ink); background:#fff;
   font-size:20px; font-weight:700; cursor:pointer; box-shadow:3px 3px 0 #2b2b2b26; color:var(--ink);
@@ -295,6 +295,7 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
           </div>
           <div id="trackBtns"></div>
           <button class="btn yellow" id="shareLocBtn">✉ Gmail ile Konum Paylaş</button>
+          <button class="btn green" id="shareLocAnyBtn" style="margin-top:7px;width:100%;min-height:44px;">📤 Konumu Diğer Uygulamalarla Paylaş</button>
           <div class="info-row">
             <span id="infoText">GPS bekleniyor…</span>
             <button id="clearBtn">Temizle ✕</button>
@@ -326,6 +327,7 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
         <div class="btn-row" style="margin-top:10px;">
           <button class="btn small" id="copyCodeBtn">📋 Kopyala</button>
           <button class="btn yellow small" id="shareCodeBtn">✉ Gmail</button>
+          <button class="btn small" id="shareAppBtn" style="background:#4d96ff;color:#fff;">📲 Uygulamayı Paylaş</button>
         </div>
       </div>
 
@@ -683,21 +685,23 @@ function renderTrackBtns(){
   if(viewingTrack){
     box.innerHTML=`<div class="btn-row" style="flex-direction:column;display:flex;">
       <button class="btn yellow" data-act="share-track">✉ Gmail ile Rotayı Paylaş</button>
+      <button class="btn green" data-act="share-track-any" style="margin-top:8px;">📤 Rotayı Diğer Uygulamalarla Paylaş</button>
       <button class="btn blue" data-act="back-live" style="margin-top:8px;">🗺 Canlı Haritaya Dön</button></div>`;
     $("shareLocBtn").style.display="none";
+    $("shareLocAnyBtn").style.display="none";
     $("viewDate").style.display="block";
     $("viewDate").textContent=fmtDate(viewingTrack.startMs);
   } else if(tracking&&paused){
     box.innerHTML=`<div class="btn-row"><button class="btn green" data-act="resume">▶ Devam Et</button><button class="btn coral" data-act="stop">■ Bitir</button></div>`;
-    $("shareLocBtn").style.display="";
+    $("shareLocBtn").style.display=""; $("shareLocAnyBtn").style.display="";
     $("viewDate").style.display="none";
   } else if(tracking){
     box.innerHTML=`<div class="btn-row"><button class="btn" data-act="pause">⏸ Duraklat</button><button class="btn coral" data-act="stop">■ Bitir</button></div>`;
-    $("shareLocBtn").style.display="";
+    $("shareLocBtn").style.display=""; $("shareLocAnyBtn").style.display="";
     $("viewDate").style.display="none";
   } else {
     box.innerHTML=`<button class="btn green" data-act="start" style="width:100%;">▶ Takibi Başlat</button>`;
-    $("shareLocBtn").style.display="";
+    $("shareLocBtn").style.display=""; $("shareLocAnyBtn").style.display="";
     $("viewDate").style.display="none";
   }
   updateStats();
@@ -880,11 +884,28 @@ $("panel").addEventListener("click",e=>{
   else if(act==="stop") finishTracking();
   else if(act==="back-live"){ viewingTrack=null; setRouteLines(); refreshRoutePins(); renderTrackBtns(); }
   else if(act==="share-track"&&viewingTrack){ const s=buildTrackShare(viewingTrack); openShare(s[0],s[1]); }
+  else if(act==="share-track-any"&&viewingTrack){ const s=buildTrackShare(viewingTrack); shareAnyApp(s[0],s[1]); }
 });
 $("clearBtn").addEventListener("click",clearDisplay);
 $("shareLocBtn").addEventListener("click",()=>{
   if(!currentLoc){ toast("Konum henüz bulunamadı, GPS'in sinyal almasını bekleyin 📍"); return; }
   const s=buildCurrentShare(currentLoc); openShare(s[0],s[1]);
+});
+async function shareAnyApp(title,text){
+  if(navigator.share){
+    try{ await navigator.share({title:title,text:text}); return; }
+    catch(e){ if(e&&e.name==="AbortError") return; }
+  }
+  try{ await navigator.clipboard.writeText(text); toast("📋 Panoya kopyalandı — istediğiniz uygulamaya yapıştırın"); }
+  catch(e){ prompt("Paylaş:",text); }
+}
+$("shareLocAnyBtn").addEventListener("click",()=>{
+  if(!currentLoc){ toast("Konum henüz bulunamadı, GPS'in sinyal almasını bekleyin 📍"); return; }
+  const s=buildCurrentShare(currentLoc);
+  shareAnyApp(s[0],s[1]);
+});
+$("shareAppBtn").addEventListener("click",()=>{
+  shareAnyApp("ONT TAKİP","ONT TAKİP konum takip uygulaması — site: https://bekon.rf.gd — indirme: https://github.com/ailantus/ont-takip/releases/latest");
 });
 $("btnCenter").addEventListener("click",()=>{
   const t=viewingTrack?viewingTrack.points[viewingTrack.points.length-1]:currentLoc;
