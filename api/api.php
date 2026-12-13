@@ -172,13 +172,13 @@ function registerCode($pdo, $code, $deviceId, $name, $ts) {
     $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
     if ($driver === 'mysql') {
         $pdo->prepare('INSERT INTO codes (code, device_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
-            ON DUPLICATE KEY UPDATE device_id = IF(VALUES(device_id) <> \'\', VALUES(device_id), device_id),
+            ON DUPLICATE KEY UPDATE device_id = IF(codes.device_id = \'\' OR codes.device_id = VALUES(device_id), VALUES(device_id), codes.device_id),
             name = IF(VALUES(name) <> \'\', VALUES(name), name), updated_at = VALUES(updated_at)')
             ->execute([$code, $deviceId, $name, $ts, $ts]);
     } else {
         $pdo->prepare('INSERT INTO codes (code, device_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
             ON CONFLICT(code) DO UPDATE SET
-            device_id = CASE WHEN EXCLUDED.device_id <> \'\' THEN EXCLUDED.device_id ELSE codes.device_id END,
+            device_id = CASE WHEN codes.device_id = \'\' OR codes.device_id = EXCLUDED.device_id THEN EXCLUDED.device_id ELSE codes.device_id END,
             name = CASE WHEN EXCLUDED.name <> \'\' THEN EXCLUDED.name ELSE codes.name END,
             updated_at = EXCLUDED.updated_at')
             ->execute([$code, $deviceId, $name, $ts, $ts]);
@@ -501,6 +501,11 @@ try {
         $st = $pdo->prepare('SELECT COUNT(*) FROM codes WHERE device_id = ? AND code_changed = 1');
         $st->execute([$deviceId]);
         if ((int)$st->fetchColumn() > 0) err('Kod yalnızca bir kez değiştirilebilir');
+        // İstediği kod başkası tarafından kullanılıyorsa reddet
+        $st2 = $pdo->prepare('SELECT device_id FROM codes WHERE code = ? LIMIT 1');
+        $st2->execute([$newCode]);
+        $owner = $st2->fetchColumn();
+        if ($owner !== false && $owner !== '' && $owner !== $deviceId) err('Bu kod kullanılıyor, başka bir şey deneyin');
         registerCode($pdo, $newCode, $deviceId, $name, $ts);
         $pdo->prepare('UPDATE codes SET code_changed = 1 WHERE code = ?')->execute([$newCode]);
         out(['ok' => true, 'code' => $newCode]);

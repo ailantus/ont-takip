@@ -1,2 +1,2 @@
-24
-ONT TAKİP 1.23 — Karşılıklı ekleme geri geldi; kod bir kez değiştirilebilir
+25
+ONT TAKİP 1.24 — Kodu istediğiniz gibi belirleyin (1 kez)

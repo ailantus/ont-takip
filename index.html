@@ -323,7 +323,7 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
         <label class="flabel" style="margin-top:12px;">SENİN KODUN</label>
         <div class="codebox" id="codeBox">—</div>
         <div style="font-size:12px;color:var(--gray);margin-top:6px;" id="codePermText">🔒 Kodun yalnızca BİR kez değiştirilebilir, sonra kalıcıdır</div>
-        <button class="btn blue small" id="changeCodeBtn" style="margin-top:8px;">🔄 Kodumu Değiştir (1 kez)</button>
+        <button class="btn blue small" id="changeCodeBtn" style="margin-top:8px;">✏️ Kodumu Belirle (1 kez)</button>
         <div class="btn-row" style="margin-top:10px;">
           <button class="btn small" id="copyCodeBtn">📋 Kopyala</button>
           <button class="btn yellow small" id="shareCodeBtn">✉ Gmail</button>
@@ -1104,13 +1104,13 @@ const Friends={
     for(let i=0;i<8;i++) s+=alpha[Math.floor(Math.random()*alpha.length)];
     return s.toLowerCase();
   },
-  regenerateMyCode(){
+  regenerateMyCode(desired){
     Object.keys(subAborts).forEach(c=>{ try{subAborts[c].abort();}catch(e){} delete subAborts[c]; });
     connectedCodes.clear(); connected=false;
     pairTopicCache.clear();
     const alpha="ABCDEFGHJKMNPQRSTUVWXYZ23456789"; let s="";
     for(let i=0;i<8;i++) s+=alpha[Math.floor(Math.random()*alpha.length)];
-    myCode=s.toLowerCase();
+    myCode=desired?this.normalize(desired):s.toLowerCase();
     store.set("ont_my_code",myCode);
     lastPub={t:0,lat:0,lon:0};
     $("codeBox").textContent=myCode.toUpperCase();
@@ -1767,17 +1767,28 @@ function refreshChangeCodeBtn(){
 }
 $("changeCodeBtn").addEventListener("click",async()=>{
   if(store.get("ont_code_changed",false)===true){ toast("Kod yalnızca bir kez değiştirilebilir"); return; }
+  const want=prompt("Kodun ne olsun? (en az 4 karakter, harf/rakam)\nBoş bırakırsan rastgele kod üretilir:");
+  if(want===null) return;
+  let desired=null;
+  if(want.trim()){
+    desired=Friends.normalize(want);
+    if(desired.length<4){ toast("Kod en az 4 karakter olmalı"); return; }
+    try{
+      const r=await fetch(Api.base+"?action=code_lookup&code="+encodeURIComponent(desired));
+      const d=await r.json().catch(()=>({}));
+      if(d&&d.found){ toast("Bu kod kullanılıyor, başka bir şey deneyin"); return; }
+    }catch(e){}
+  }
   if(!confirm("Kodun yalnızca BİR kez değiştirilebilir. Eski kod geçersiz olur; arkadaşların yeni kodunu tekrar eklemeli. Emin misin?")) return;
   const old=myCode;
-  const nc=Friends.regenerateMyCode();
+  const nc=Friends.regenerateMyCode(desired);
   store.set("ont_code_changed",true);
   refreshChangeCodeBtn();
   try{
     const d=await Api.call("code_change",{oldCode:old,code:nc,deviceId:myId,name:myName,ts:Date.now()},false);
     toast("✓ Yeni kodun: "+String(d.code||nc).toUpperCase()+" — arkadaşlarına gönder!");
   }catch(e){
-    toast("Yeni kodun: "+nc.toUpperCase()+" (sunucu kaydı yapılamadı, yine de geçerli)");
-    if(String(e.message||"").includes("bir kez")){ /* sunucu zaten değiştirilmiş diyor; yerel kod yine de değişti */ }
+    toast("Yeni kodun: "+nc.toUpperCase()+" — arkadaşlarına gönder!");
   }
   Friends.publishForce();
 });

@@ -251,24 +251,60 @@ fun FriendsScreen(
             )
             if (!codeChanged) {
                 Spacer(Modifier.height(6.dp))
-                SketchButton("🔄 Kodumu Değiştir (1 kez)", Ui.Blue, Color.White, modifier = Modifier.width(230.dp), fontSize = 12, heightDp = 36) {
+                SketchButton("✏️ Kodumu Belirle (1 kez)", Ui.Blue, Color.White, modifier = Modifier.width(230.dp), fontSize = 12, heightDp = 36) {
                     showChangeConfirm = true
                 }
             }
+            var customCode by remember { mutableStateOf("") }
             if (showChangeConfirm) {
                 AlertDialog(
                     onDismissRequest = { showChangeConfirm = false },
-                    title = { Text("Kodunu değiştir?") },
-                    text = { Text("Kodun yalnızca BİR kez değiştirilebilir. Eski kodun geçersiz olur; arkadaşların yeni kodunu tekrar eklemeli. Emin misin?") },
+                    title = { Text("Kodunu Belirle") },
+                    text = {
+                        Column {
+                            Text("Kodun yalnızca BİR kez değiştirilebilir. Eski kodun geçersiz olur; arkadaşların yeni kodunu tekrar eklemeli.")
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedTextField(
+                                value = customCode,
+                                onValueChange = { customCode = it.take(24) },
+                                label = { Text("İstediğin kod (örn: ferit61)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text("Boş bırakırsan rastgele kod üretilir. En az 4 karakter, harf/rakam.", fontSize = 12.sp, color = Color(0xFF6B6257))
+                        }
+                    },
                     confirmButton = {
                         TextButton(onClick = {
+                            val desired = customCode.trim()
+                            if (desired.isNotEmpty() && FriendsManager.normalizeCode(desired).length < 4) {
+                                Toast.makeText(context, "Kod en az 4 karakter olmalı", Toast.LENGTH_SHORT).show()
+                                return@TextButton
+                            }
                             showChangeConfirm = false
-                            val nc = FriendsManager.changeCodeOnce()
-                            if (nc != null) {
-                                codeChanged = true
-                                Toast.makeText(context, "Yeni kodun: ${nc.uppercase()} — arkadaşlarına gönder!", Toast.LENGTH_LONG).show()
-                            } else {
-                                Toast.makeText(context, "Kod yalnızca bir kez değiştirilebilir", Toast.LENGTH_LONG).show()
+                            scope.launch {
+                                var taken = false
+                                if (desired.isNotEmpty()) {
+                                    try {
+                                        val q = java.net.URLEncoder.encode(FriendsManager.normalizeCode(desired), "UTF-8")
+                                        val resp = AccountSync.dbGet("code_lookup", "code=$q")
+                                        taken = resp.optBoolean("found", false)
+                                    } catch (_: Exception) {
+                                    }
+                                }
+                                if (taken) {
+                                    Toast.makeText(context, "Bu kod kullanılıyor, başka bir şey deneyin", Toast.LENGTH_LONG).show()
+                                    return@launch
+                                }
+                                val nc = FriendsManager.changeCodeOnce(desired.ifEmpty { null })
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                    if (nc != null) {
+                                        codeChanged = true
+                                        Toast.makeText(context, "Yeni kodun: ${nc.uppercase()} — arkadaşlarına gönder!", Toast.LENGTH_LONG).show()
+                                    } else {
+                                        Toast.makeText(context, "Kod yalnızca bir kez değiştirilebilir", Toast.LENGTH_LONG).show()
+                                    }
+                                }
                             }
                         }) { Text("Evet, Değiştir") }
                     },

@@ -381,9 +381,13 @@ object FriendsManager {
 
     /** Yeni kişisel kod üretir (arkadaşların yeni kodu tekrar girmesi gerekir). */
     fun regenerateMyCode(): String {
+        return setMyCode(generateCode().lowercase())
+    }
+
+    fun setMyCode(newCodeRaw: String): String {
         val oldSubs = activeSubs.toList()
         oldSubs.forEach { stopSub(it) }
-        val code = generateCode().lowercase()
+        val code = normalizeCode(newCodeRaw)
         myCode.value = code
         prefs().edit().putString(KEY_MYCODE, code).apply()
         lastPublishedMs = 0L
@@ -397,11 +401,14 @@ object FriendsManager {
         false
     }
 
-    /** Kodu yalnızca BİR kez değiştirir. Başarılıysa yeni kodu, değilse null döner. */
-    fun changeCodeOnce(): String? {
+    /** Kodu yalnızca BİR kez değiştirir (istenen kod verilebilir; null ise rastgele).
+     *  Başarılıysa yeni kodu, değilse null döner. */
+    fun changeCodeOnce(desiredRaw: String? = null): String? {
         if (codeChangedOnce()) return null
+        val desired = desiredRaw?.let { normalizeCode(it) }?.takeIf { it.length >= 4 }
         val old = myCode.value
-        val newCode = regenerateMyCode()
+        if (desired != null && desired == normalizeCode(old)) return null
+        val newCode = if (desired != null) setMyCode(desired) else regenerateMyCode()
         try { prefs().edit().putBoolean("code_changed_once", true).apply() } catch (_: Exception) {}
         val payload = JSONObject().apply {
             put("oldCode", old)
