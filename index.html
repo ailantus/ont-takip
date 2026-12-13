@@ -317,8 +317,8 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
         </div>
         <label class="flabel" style="margin-top:12px;">SENİN KODUN</label>
         <div class="codebox" id="codeBox">—</div>
+        <div style="font-size:12px;color:var(--gray);margin-top:6px;">🔒 Kodun kalıcıdır, hiç değişmez</div>
         <div class="btn-row" style="margin-top:10px;">
-          <button class="btn blue small" id="genCodeBtn">🎲 Yeni Kod</button>
           <button class="btn small" id="copyCodeBtn">📋 Kopyala</button>
           <button class="btn yellow small" id="shareCodeBtn">✉ Gmail</button>
         </div>
@@ -1657,19 +1657,6 @@ $("saveNameBtn").addEventListener("click",()=>{
 $("nameInput").addEventListener("input",e=>{
   $("myAvatar").textContent=(e.target.value.trim().charAt(0).toUpperCase()||"?");
 });
-$("genCodeBtn").addEventListener("click",async()=>{
-  if(Api.token&&await Api.probe()){
-    try{
-      const d=await Api.call("regenerate_code",{},true);
-      adoptMyCode(d.user.my_code);
-      Api.applyBundle(d);
-      toast("Yeni kodun: "+String(d.user.my_code).toUpperCase()+" — arkadaşlarına gönder!");
-      return;
-    }catch(e){}
-  }
-  const code=Friends.regenerateMyCode();
-  toast("Yeni kodun: "+code.toUpperCase()+" — arkadaşlarına gönder!");
-});
 $("copyCodeBtn").addEventListener("click",async()=>{
   if(!myCode){ toast("Kod henüz hazır değil"); return; }
   try{ await navigator.clipboard.writeText(myCode.toUpperCase()); toast("Kod kopyalandı 📋"); }
@@ -1723,7 +1710,10 @@ const Api={
     if(d.token){ this.token=d.token; store.set("ont_api_token",d.token); }
     this.email=d.user.email||this.email; store.set("ont_api_email",this.email);
     if(d.user.name){ myName=d.user.name; $("nameInput").value=myName; refreshMyAvatar(); }
-    if(d.user.my_code&&d.user.my_code!==myCode) adoptMyCode(d.user.my_code);
+    // Kod KALICI: yerel kod asla değişmez; sunucudakini bu koda bağlamayı deneriz
+    if(d.user.my_code&&myCode&&d.user.my_code!==myCode){
+      Api.call("set_code",{code:myCode},true).then(sd=>{ if(sd&&sd.user) Api.applyBundle(sd); }).catch(()=>{});
+    }
     if(Array.isArray(d.subs)){
       const before=JSON.stringify(subscriptions);
       subscriptions=d.subs.map(c=>Friends.normalize(c)).filter(c=>c&&c!==myCode);

@@ -1,2 +1,2 @@
-8
-ONT TAKİP 1.7 — Kod girilince kişi anında eklenir (anlık yoklama)
+9
+ONT TAKİP 1.8 — Kodlar kalıcı: artık hiç değişmez
