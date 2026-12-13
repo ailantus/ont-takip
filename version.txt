@@ -1,2 +1,2 @@
-13
-ONT TAKİP 1.12 — Buradayım taze hassas GPS ile gönderir; site önbelleksiz yenilenir
+14
+ONT TAKİP 1.13 — Sağ üst uydu göstergesi + GPS yoksa GSM yedeği

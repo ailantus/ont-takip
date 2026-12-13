@@ -98,6 +98,7 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
 .map-chip.yellow{background:var(--yellow);}
 .map-chip.green{background:var(--green);}
 .map-controls{position:absolute; top:12px; right:12px; z-index:600; display:flex; flex-direction:column; gap:10px;}
+.gps-chip{background:#fff;border:2px solid var(--ink);border-radius:999px;padding:6px 10px;font-size:12px;font-weight:700;box-shadow:3px 3px 0 #2b2b2b26;align-self:flex-end;white-space:nowrap;font-family:inherit;}
 .mbtn{
   width:48px;height:48px; border-radius:50%; border:2px solid var(--ink); background:#fff;
   font-size:20px; font-weight:700; cursor:pointer; box-shadow:3px 3px 0 #2b2b2b26; color:var(--ink);
@@ -261,6 +262,7 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
         <div class="map-chip" id="statusChip">○ Hazır</div>
         <div id="gpsWarn">⚠️ Cihazda konum servisleri kapalı olabilir — tarayıcı/site ayarlarından konumu açın</div>
         <div class="map-controls">
+          <div class="gps-chip" id="gpsChip">🛰 —</div>
           <button class="mbtn" id="btnCenter" title="Konumuma git" aria-label="Konumuma git">◎</button>
           <button class="mbtn" id="btnZoomIn" title="Yakınlaştır" aria-label="Yakınlaştır">＋</button>
           <button class="mbtn" id="btnZoomOut" title="Uzaklaştır" aria-label="Uzaklaştır">－</button>
@@ -651,6 +653,12 @@ function updateChip(){
   chip.textContent=txt; chip.className="map-chip"+(cls?" "+cls:"");
 }
 function updateInfo(){
+  const gc=$("gpsChip");
+  if(gc){
+    if(currentLoc&&currentLoc.acc>=0) gc.textContent=(currentLoc.acc<=50?`🛰 GPS ±${Math.round(currentLoc.acc)} m`:`📡 GSM ±${Math.round(currentLoc.acc)} m`);
+    else if(currentLoc) gc.textContent="📡 GSM";
+    else gc.textContent="🛰 —";
+  }
   let info="";
   if(viewingTrack){
     info=`${viewingTrack.points.length} nokta`;
