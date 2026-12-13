@@ -1,2 +1,2 @@
-16
-ONT TAKİP 1.15 — Diğer uygulamalarla konum ve uygulama paylaşımı; küçük uydu ikonu; Türkçe mesajlar
+17
+ONT TAKİP 1.16 — Küçük uydu ikonu düzeltildi
