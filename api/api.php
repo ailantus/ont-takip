@@ -362,8 +362,36 @@ try {
         $marks = implode(',', array_fill(0, count($codes), '?'));
         $st = $pdo->prepare("SELECT * FROM locations WHERE code IN ($marks)");
         $st->execute($codes);
+        $byCode = [];
+        foreach ($st->fetchAll() as $r) { $byCode[$r['code']] = $r; }
+        // Kod değiştiyse: eski kod hâlâ soruluyorsa cihazın güncel kodunun konumunu döndür
+        $nowMs = time() * 1000;
+        foreach ($codes as $c) {
+            $cur = $byCode[$c] ?? null;
+            if ($cur && ((int)$cur['updated_at']) > $nowMs - 600000) continue; // taze, dokunma
+            try {
+                $s1 = $pdo->prepare('SELECT device_id FROM codes WHERE code = ? LIMIT 1');
+                $s1->execute([$c]);
+                $dev = $s1->fetchColumn();
+                if (!$dev) continue;
+                $s2 = $pdo->prepare('SELECT code FROM codes WHERE device_id = ? ORDER BY code_changed DESC, updated_at DESC LIMIT 1');
+                $s2->execute([$dev]);
+                $newCode = $s2->fetchColumn();
+                if (!$newCode || $newCode === $c) continue;
+                $s3 = $pdo->prepare('SELECT * FROM locations WHERE code = ? LIMIT 1');
+                $s3->execute([$newCode]);
+                $nr = $s3->fetch();
+                if ($nr) $byCode[$newCode] = $nr;
+            } catch (Exception $e) { /* takma ad yoksa geç */ }
+        }
         $rows = [];
-        foreach ($st->fetchAll() as $r) {
+        $seenDevices = [];
+        $sorted = array_values($byCode);
+        usort($sorted, function ($a, $b) { return ((int)$b['updated_at']) <=> ((int)$a['updated_at']); });
+        foreach ($sorted as $r) {
+            $devKey = $r['device_id'] !== '' ? $r['device_id'] : $r['code'];
+            if (isset($seenDevices[$devKey])) continue;
+            $seenDevices[$devKey] = true;
             $rows[] = [
                 'code' => $r['code'], 'deviceId' => $r['device_id'], 'name' => $r['name'],
                 'lat' => (float)$r['lat'], 'lon' => (float)$r['lon'], 'acc' => (float)$r['acc'],
