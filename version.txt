@@ -1,2 +1,2 @@
-26
-ONT TAKİP 1.25 — Uygulama açılışta kendi konumunuzdan başlar
+27
+ONT TAKİP 1.26 — Mesaj yazarken ekran taşma düzeltmesi (klavye uyumu)

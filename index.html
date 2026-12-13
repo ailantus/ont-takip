@@ -26,7 +26,7 @@ body{
   font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
 }
 #app{
-  width:100%; height:100vh; height:100dvh; display:flex; flex-direction:column;
+  width:100%; height:100vh; height:var(--app-h,100dvh); display:flex; flex-direction:column;
   background:var(--paper); box-shadow:0 0 0 1px #0002, 0 10px 40px #0003;
 }
 /* ---------- Başlık ---------- */
@@ -1986,6 +1986,11 @@ function init(){
     if(changed){ tracks.sort((a,b)=>b.startMs-a.startMs); store.set("ont_tracks",tracks); renderHistory(); }
   }).catch(()=>{});
   document.querySelectorAll(".period-btn").forEach(b=>b.addEventListener("click",()=>{ leaderPeriod=+b.dataset.period; renderLeaderboard(); }));
+  // Klavye açılınca ekran taşmasın: görünür alanı CSS değişkenine bağla
+  const syncViewport=()=>{ if(window.visualViewport) document.documentElement.style.setProperty("--app-h",window.visualViewport.height+"px"); };
+  syncViewport();
+  if(window.visualViewport) window.visualViewport.addEventListener("resize",syncViewport);
+  window.addEventListener("resize",syncViewport);
   startWatch();
   if(sharing&&subscriptions.length){ Friends.startNet(); requestMotion(); }
   setInterval(()=>{
