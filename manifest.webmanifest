@@ -1,0 +1,16 @@
+{
+  "name": "ONT TAKİP",
+  "short_name": "ONT TAKİP",
+  "description": "Doodle tarzı harita üzerinde canlı konum takibi, arkadaş konumu ve mesajlaşma.",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFF6E5",
+  "theme_color": "#FFF6E5",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
