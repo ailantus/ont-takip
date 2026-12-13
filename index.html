@@ -1302,7 +1302,9 @@ const Friends={
     if(subscriptions.length){
       try{
         const res=await fetch(Api.base+"?action=locations_get&codes="+encodeURIComponent(subscriptions.join(",")),{credentials:"include"});
-        const d=await res.json();
+        const txt=await res.text();
+        if(txt.includes("slowAES")){ challengeReload(); throw new Error("challenge"); }
+        const d=JSON.parse(txt);
         if(d&&d.ok){
           connected=true; this.updateShareUI();
           (d.locations||[]).forEach(row=>this.handleDbLocation(row));
@@ -1312,7 +1314,9 @@ const Friends={
     if(myCode){
       try{
         const res=await fetch(Api.base+"?action=chat_fetch&code="+encodeURIComponent(myCode)+"&since="+lastChatSince,{credentials:"include"});
-        const d=await res.json();
+        const txt=await res.text();
+        if(txt.includes("slowAES")){ challengeReload(); throw new Error("challenge"); }
+        const d=JSON.parse(txt);
         if(d&&d.ok){
           connected=true; this.updateShareUI();
           (d.messages||[]).forEach(row=>{
@@ -1621,6 +1625,14 @@ function renderFriendsList(){
     box.appendChild(card);
   });
 }
+function challengeReload(){
+  try{
+    if(!sessionStorage.getItem("ont_challenge_reload")){
+      sessionStorage.setItem("ont_challenge_reload","1");
+      location.reload();
+    }
+  }catch(e){}
+}
 function escapeHtml(s){
   return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
@@ -1837,10 +1849,7 @@ const Api={
     if(this.available===null){
       this.available=false;
       // InfinityFree çerez sınavı normal sayfa gezinmesinde çözülür; bir kez otomatik yenile
-      if(sawChallenge && !sessionStorage.getItem("ont_challenge_reload")){
-        try{ sessionStorage.setItem("ont_challenge_reload","1"); }catch(e){}
-        location.reload();
-      }
+      if(sawChallenge) challengeReload();
     }
     updateAccountBtn();
     return this.available;
