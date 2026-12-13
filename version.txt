@@ -1,2 +1,2 @@
-21
-ONT TAKİP 1.20 — Arkadaşlık yalnızca girdiğiniz kodlarla; çevrimdışı mesaj kuyruğu
+22
+ONT TAKİP 1.21 — Kontrol panelinden Gmail kaldırıldı; geçmiş veritabanında kalıcı

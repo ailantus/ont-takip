@@ -108,6 +108,24 @@ function initSchema($pdo) {
         steps_month INTEGER NOT NULL DEFAULT 0,
         updated_at BIGINT NOT NULL DEFAULT 0
     )");
+    // Geçmiş rotalar: cihazda silinse bile DB'de kalır, geri yüklenir
+    $uq = ($driver === 'mysql') ? ', UNIQUE KEY uq_track_code_client (code, client_id)' : ', UNIQUE(code, client_id)';
+    $pdo->exec("CREATE TABLE IF NOT EXISTS tracks (
+        id $id,
+        code VARCHAR(32) NOT NULL DEFAULT '',
+        client_id VARCHAR(64) NOT NULL DEFAULT '',
+        device_id VARCHAR(64) NOT NULL DEFAULT '',
+        name VARCHAR(100) NOT NULL DEFAULT '',
+        start_ts BIGINT NOT NULL DEFAULT 0,
+        end_ts BIGINT NOT NULL DEFAULT 0,
+        distance_m REAL NOT NULL DEFAULT 0,
+        duration_ms BIGINT NOT NULL DEFAULT 0,
+        steps_int INT NOT NULL DEFAULT 0,
+        points_count INT NOT NULL DEFAULT 0,
+        points_json MEDIUMTEXT,
+        created_at BIGINT NOT NULL DEFAULT 0
+        $uq
+    )");
     // Kalıcı kod kaydı: her kişisel kod buraya yazılır, cihaz silinse bile kaybolmaz
     $pdo->exec("CREATE TABLE IF NOT EXISTS codes (
         code VARCHAR(32) PRIMARY KEY,
@@ -126,7 +144,7 @@ function initSchema($pdo) {
             $ct2 = $chk2 ? $chk2->fetchColumn() : '';
             if ($ct2 && strpos($ct2, 'bigint') === false) $pdo->exec("ALTER TABLE messages MODIFY ts BIGINT NOT NULL DEFAULT 0");
             // Mevcut tabloları utf8mb4'e çevir (Türkçe karakterler bozulmasın)
-            foreach (['users', 'messages', 'codes', 'locations'] as $tbl) {
+            foreach (['users', 'messages', 'codes', 'locations', 'tracks'] as $tbl) {
                 $ct3 = $pdo->query("SELECT TABLE_COLLATION FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '$tbl'");
                 $coll = $ct3 ? $ct3->fetchColumn() : '';
                 if ($coll && strpos($coll, 'utf8mb4') === false) {
@@ -406,6 +424,67 @@ try {
         $r = $st->fetch();
         if (!$r) out(['ok' => true, 'found' => false]);
         out(['ok' => true, 'found' => true, 'code' => $r['code'], 'deviceId' => $r['device_id'], 'name' => $r['name'], 'updated_at' => (int)$r['updated_at']]);
+    }
+
+    // ---- Geçmiş rotalar (DB'de kalıcı) ----
+    if ($action === 'track_save') {
+        $code = normalizeCode($body['code'] ?? '');
+        if (strlen($code) < 4) err('Geçersiz kod');
+        $clientId = substr(preg_replace('/[^a-zA-Z0-9\-]/', '', (string)($body['clientId'] ?? '')), 0, 64);
+        if ($clientId === '') err('Geçersiz kayıt');
+        $deviceId = substr(preg_replace('/[^a-zA-Z0-9\-]/', '', (string)($body['deviceId'] ?? '')), 0, 64);
+        $name = mb_substr(trim(strip_tags((string)($body['name'] ?? ''))), 0, 60);
+        $start = (int)($body['start'] ?? 0);
+        $end = (int)($body['end'] ?? 0);
+        $dist = (float)($body['dist'] ?? 0);
+        $dur = (int)($body['dur'] ?? 0);
+        $steps = (int)($body['steps'] ?? 0);
+        $points = $body['points'] ?? [];
+        if (!is_array($points)) $points = [];
+        if (count($points) > 20000) $points = array_slice($points, 0, 20000);
+        $pointsJson = json_encode($points, JSON_UNESCAPED_UNICODE);
+        $now = time() * 1000;
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if ($driver === 'mysql') {
+            $pdo->prepare('INSERT INTO tracks (code, client_id, device_id, name, start_ts, end_ts, distance_m, duration_ms, steps_int, points_count, points_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE device_id = VALUES(device_id), name = VALUES(name), start_ts = VALUES(start_ts), end_ts = VALUES(end_ts),
+                distance_m = VALUES(distance_m), duration_ms = VALUES(duration_ms), steps_int = VALUES(steps_int), points_count = VALUES(points_count), points_json = VALUES(points_json)')
+                ->execute([$code, $clientId, $deviceId, $name, $start, $end, $dist, $dur, $steps, count($points), $pointsJson, $now]);
+        } else {
+            $pdo->prepare('INSERT INTO tracks (code, client_id, device_id, name, start_ts, end_ts, distance_m, duration_ms, steps_int, points_count, points_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(code, client_id) DO UPDATE SET device_id = EXCLUDED.device_id, name = EXCLUDED.name, start_ts = EXCLUDED.start_ts, end_ts = EXCLUDED.end_ts,
+                distance_m = EXCLUDED.distance_m, duration_ms = EXCLUDED.duration_ms, steps_int = EXCLUDED.steps_int, points_count = EXCLUDED.points_count, points_json = EXCLUDED.points_json')
+                ->execute([$code, $clientId, $deviceId, $name, $start, $end, $dist, $dur, $steps, count($points), $pointsJson, $now]);
+        }
+        registerCode($pdo, $code, $deviceId, $name, $now);
+        out(['ok' => true, 'clientId' => $clientId]);
+    }
+
+    if ($action === 'tracks_get') {
+        $code = normalizeCode($_GET['code'] ?? ($body['code'] ?? ''));
+        if (strlen($code) < 4) err('Geçersiz kod');
+        $st = $pdo->prepare('SELECT * FROM tracks WHERE code = ? ORDER BY start_ts DESC LIMIT 200');
+        $st->execute([$code]);
+        $rows = [];
+        foreach ($st->fetchAll() as $r) {
+            $rows[] = [
+                'id' => (int)$r['id'], 'clientId' => $r['client_id'], 'deviceId' => $r['device_id'], 'name' => $r['name'],
+                'start' => (int)$r['start_ts'], 'end' => (int)$r['end_ts'], 'dist' => (float)$r['distance_m'],
+                'dur' => (int)$r['duration_ms'], 'steps' => (int)$r['steps_int'], 'pointsCount' => (int)$r['points_count'],
+                'points' => json_decode($r['points_json'] ?? '[]', true) ?: [],
+            ];
+        }
+        out(['ok' => true, 'tracks' => $rows]);
+    }
+
+    if ($action === 'track_delete') {
+        $code = normalizeCode($body['code'] ?? '');
+        $clientId = substr(preg_replace('/[^a-zA-Z0-9\-]/', '', (string)($body['clientId'] ?? '')), 0, 64);
+        if (strlen($code) < 4 || $clientId === '') err('Geçersiz istek');
+        $pdo->prepare('DELETE FROM tracks WHERE code = ? AND client_id = ?')->execute([$code, $clientId]);
+        out(['ok' => true]);
     }
 
     // Buradan sonrası oturum gerekli
