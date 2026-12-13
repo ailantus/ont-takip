@@ -1,2 +1,2 @@
-27
-ONT TAKİP 1.26 — Mesaj yazarken ekran taşma düzeltmesi (klavye uyumu)
+28
+ONT TAKİP 1.27 — Arkadaşı haritada göster düzeltmesi

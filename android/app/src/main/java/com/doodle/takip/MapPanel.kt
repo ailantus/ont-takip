@@ -326,9 +326,20 @@ fun DoodleMap(
                 }
             }
 
-            // Arkadaşa odaklanma isteği
-            if (focusTick != viewHolder.lastFocusTick && focusTick > 0) {
+            val focusPending = focusTick != viewHolder.lastFocusTick && focusTick > 0
+
+            // Uygulama açılışında ilk konum geldiğinde kendi konumuna ortala (takip başlamasa da)
+            // Arkadaş odağı istenmişse onu ezme: önce açılış ortalaması, sonra arkadaş odağı
+            if (!focusPending && fitTrackId == null && current != null && !viewHolder.centeredOnce) {
+                viewHolder.centeredOnce = true
+                mv.controller.animateTo(GeoPoint(current.lat, current.lon))
+                if (mv.zoomLevel < 16.0) mv.controller.setZoom(16.5)
+            }
+
+            // Arkadaşa odaklanma isteği (en son uygulanır, kazanır)
+            if (focusPending) {
                 viewHolder.lastFocusTick = focusTick
+                viewHolder.centeredOnce = true
                 focusPoint?.let {
                     mv.controller.animateTo(GeoPoint(it.lat, it.lon))
                     if (mv.zoomLevel < 15.0) mv.controller.setZoom(15.5)
@@ -356,14 +367,7 @@ fun DoodleMap(
                 // (delta işareti üst katmanda anlık olay olarak gönderilir, burada state'e yazılmaz)
             }
 
-            // Uygulama açılışında ilk konum geldiğinde kendi konumuna ortala (takip başlamasa da)
-            if (fitTrackId == null && current != null && !viewHolder.centeredOnce) {
-                viewHolder.centeredOnce = true
-                mv.controller.animateTo(GeoPoint(current.lat, current.lon))
-                if (mv.zoomLevel < 16.0) mv.controller.setZoom(16.5)
-            }
-
-            if (follow && isTracking && current != null && fitTrackId == null) {
+            if (follow && isTracking && current != null && fitTrackId == null && !focusPending) {
                 mv.controller.animateTo(GeoPoint(current.lat, current.lon))
             }
             mv.invalidate()

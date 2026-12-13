@@ -549,6 +549,7 @@ fun DoodleApp(tabRequest: String? = null, peerRequest: String? = null) {
                     onShowFriendOnMap = { friend ->
                         focusPoint = TrackPoint(friend.lat, friend.lon, friend.tsMs, friend.accuracyM)
                         focusTick++
+                        follow = false
                         tab = Tab.HARITA
                     },
                     onShareCode = {
