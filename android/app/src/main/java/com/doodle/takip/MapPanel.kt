@@ -144,7 +144,7 @@ fun DoodleMap(
     // Snapshot state yerine düz tutucular: AndroidView update bloğu içinde state yazmak
     // sonsuz yeniden-derleme döngüsüne (ANR) yol açar.
     val refsHolder = remember { object { var refs: MapRefs? = null } }
-    val viewHolder = remember { object { var lastFitId: String? = null; var lastCenterReq = 0; var lastFocusTick = 0 } }
+    val viewHolder = remember { object { var lastFitId: String? = null; var lastCenterReq = 0; var lastFocusTick = 0; var centeredOnce = false } }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -197,7 +197,9 @@ fun DoodleMap(
                 minZoomLevel = 3.0
                 maxZoomLevel = 19.0
                 controller.setZoom(15.0)
-                controller.setCenter(GeoPoint(41.0082, 28.9784)) // İstanbul varsayılanı
+                // Açılışta kendi konumundan başla (yoksa İstanbul varsayılanı)
+                val startPt = current?.let { GeoPoint(it.lat, it.lon) } ?: GeoPoint(41.0082, 28.9784)
+                controller.setCenter(startPt)
             }
             container.addView(mv)
             // İlk karede görünüm boyutu 0 olabilir; layout sonrası rota sığdırma burada denenir.
@@ -352,6 +354,13 @@ fun DoodleMap(
             if (zoomDelta != 0) {
                 // zoomDelta yalnızca tetikleyici; değeri update içinde bir kez uygula
                 // (delta işareti üst katmanda anlık olay olarak gönderilir, burada state'e yazılmaz)
+            }
+
+            // Uygulama açılışında ilk konum geldiğinde kendi konumuna ortala (takip başlamasa da)
+            if (fitTrackId == null && current != null && !viewHolder.centeredOnce) {
+                viewHolder.centeredOnce = true
+                mv.controller.animateTo(GeoPoint(current.lat, current.lon))
+                if (mv.zoomLevel < 16.0) mv.controller.setZoom(16.5)
             }
 
             if (follow && isTracking && current != null && fitTrackId == null) {

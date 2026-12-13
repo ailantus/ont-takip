@@ -1,2 +1,2 @@
-25
-ONT TAKİP 1.24 — Kodu istediğiniz gibi belirleyin (1 kez)
+26
+ONT TAKİP 1.25 — Uygulama açılışta kendi konumunuzdan başlar
