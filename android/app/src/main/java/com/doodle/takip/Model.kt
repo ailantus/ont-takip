@@ -483,8 +483,7 @@ fun buildCurrentLocationShare(p: TrackPoint): Pair<String, String> {
         append("Konum: ${fmtCoord(p.lat)}, ${fmtCoord(p.lon)}\n")
         if (p.accuracyM >= 0) append("Doğruluk: ±${kotlin.math.round(p.accuracyM).toInt()} m\n")
         append("Zaman: $whenStr\n\n")
-        append("Haritada aç (Google Maps): ${googleMapsLink(p.lat, p.lon)}\n")
-        append("Haritada aç (OpenStreetMap): ${osmLink(p.lat, p.lon)}\n\n")
+        append("Haritada aç: ${googleMapsLink(p.lat, p.lon)}\n\n")
         append("— ONT TAKİP ile gönderildi")
     }
     return subject to body
@@ -517,9 +516,7 @@ fun buildTrackShare(t: SavedTrack): Pair<String, String> {
                 append("&waypoints=" + waypoints.joinToString("|") { "${fmtCoord(it.lat)},${fmtCoord(it.lon)}" })
             }
             append("\n")
-            val midLat = (first.lat + last.lat) / 2.0
-            val midLon = (first.lon + last.lon) / 2.0
-            append("OpenStreetMap: ${osmLink(midLat, midLon, 14)}\n")
+            append("\n")
         }
         append("\n— ONT TAKİP ile gönderildi")
     }

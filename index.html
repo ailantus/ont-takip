@@ -935,8 +935,7 @@ function buildCurrentShare(p){
   body+=`Konum: ${fmtCoord(p.lat)}, ${fmtCoord(p.lon)}\n`;
   if(p.acc>=0) body+=`Doğruluk: ±${Math.round(p.acc)} m\n`;
   body+=`Zaman: ${when}\n\n`;
-  body+=`Haritada aç (Google Maps): ${googleLink(p.lat,p.lon)}\n`;
-  body+=`Haritada aç (OpenStreetMap): ${osmLink(p.lat,p.lon)}\n\n`;
+  body+=`Haritada aç: ${googleLink(p.lat,p.lon)}\n\n`;
   body+="— ONT TAKİP ile gönderildi";
   return [subject,body];
 }
@@ -955,7 +954,6 @@ function buildTrackShare(t){
     body+=`\nRotayı haritada aç:\nhttps://www.google.com/maps/dir/?api=1&origin=${fmtCoord(first.lat)},${fmtCoord(first.lon)}&destination=${fmtCoord(last.lat)},${fmtCoord(last.lon)}`;
     if(wp.length) body+="&waypoints="+wp.map(p=>`${fmtCoord(p.lat)},${fmtCoord(p.lon)}`).join("|");
     body+="\n";
-    body+=`OpenStreetMap: ${osmLink((first.lat+last.lat)/2,(first.lon+last.lon)/2,14)}\n`;
   }
   body+="\n— ONT TAKİP ile gönderildi";
   return [subject,body];

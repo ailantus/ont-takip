@@ -1,2 +1,2 @@
-22
-ONT TAKİP 1.21 — Kontrol panelinden Gmail kaldırıldı; geçmiş veritabanında kalıcı
+23
+ONT TAKİP 1.22 — Konum paylaşımında OpenStreetMap bağlantısı kaldırıldı
