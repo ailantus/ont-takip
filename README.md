@@ -10,8 +10,8 @@ tarayıcıda sunar ve **aynı oda koduyla telefonlarla karşılıklı** çalış
 - 🗺 **Canlı harita takibi** (Leaflet + OpenStreetMap): kesikli kırmızı doodle rotası,
   başlangıç/bitiş pinleri, mesafe–süre–hız–ortalama hız istatistikleri
 - ▶ **Başlat / Duraklat / Devam Et / Bitir**, 👣 adım sayacı (cihaz hareket sensörü)
-- 📜 **Geçmiş:** kayıtlar tarayıcıda saklanır; rota önizlemesi, toplam özet, haritada gösterme, silme
-- ✉ **Gmail ile paylaşım:** anlık konum ve rota kayıtları (harita bağlantılarıyla) e-posta olarak gönderilir
+- 📜 **Geçmiş:** kayıtlar veritabanında (MySQL) kalıcı saklanır; cihaz silinse bile geri yüklenir; rota önizlemesi, özet, haritada gösterme, silme
+- 📤 **Paylaşım:** anlık konum ve rota, diğer uygulamalarla (WhatsApp vb.) paylaşılabilir; uygulama (APK) paylaşımı da vardır
 - 👥 **Arkadaşlar:** oda koduyla konum paylaşımı; herkes birbirini haritada renkli pinlerle görür.
   Eklenen kişiler kalıcıdır (silme yalnızca "Kaldır" onayıyla olur)
 - 💬 **Kişi bazlı mesajlaşma:** karta dokununca o kişiyle sohbet açılır; okunmamış sayısı kişi bazında,
