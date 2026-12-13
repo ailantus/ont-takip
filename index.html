@@ -1095,7 +1095,7 @@ const Friends={
     subscriptions.push(n);
     store.set("ont_subs",subscriptions);
     if(typeof Api!=="undefined"&&Api.token) Api.call("friends_add",{code:n},true).then(d=>Api.applyServerFriends(d.friends)).catch(()=>{});
-    pairTopic(myCode,n).then(t=>this.postTo(t,{app:"onttakip-friend-v1",kind:"friend_added",id:myId,from:myCode,name:myDisplayName(),ts:Date.now()})).catch(()=>{});
+    this.postTo("onttakip-"+n,{app:"onttakip-friend-v1",kind:"friend_added",id:myId,from:myCode,name:myDisplayName(),ts:Date.now()});
     if(sharing){ this.startSub(n); this.publishForce(); }
     this.updateShareUI();
     return null;
@@ -1136,6 +1136,7 @@ const Friends={
     else st.textContent="⚪ Paylaşım kapalı";
   },
   startNet(){
+    this.startSub(myCode);
     subscriptions.forEach(c=>this.startSub(c));
     if(heartbeatTimer) clearInterval(heartbeatTimer);
     heartbeatTimer=setInterval(()=>{ if(sharing) this.publishForce(); },300000);
@@ -1182,7 +1183,7 @@ const Friends={
     this.saveMessages();
     if(Api.token) Api.call("messages_save",{peer_code:peerCode,text:clean,ts:msg.tsMs,mine:true},true).catch(()=>{});
     const payload={app:"onttakip-friend-v1",kind:"chat",id:myId,from:myCode,to:toPeer,name:myDisplayName(),text:clean,ts:msg.tsMs};
-    pairTopic(myCode,peerCode).then(t=>this.postTo(t,payload)).catch(()=>{});
+    this.postTo("onttakip-"+peerCode,payload);
     renderChat();
   },
   postTo(topic,payload,retry){
@@ -1201,7 +1202,7 @@ const Friends={
     const ac=new AbortController(); subAborts[code]=ac;
     while(sharing&&subscriptions.includes(code)&&!ac.signal.aborted){
       try{
-        const topic=await pairTopic(myCode,code);
+        const topic=code===myCode ? "onttakip-"+code : await pairTopic(myCode,code);
         if(ac.signal.aborted) break;
         const resp=await fetch(`https://ntfy.sh/${topic}/json`,{signal:ac.signal,headers:{"Accept":"application/json"}});
         if(!resp.ok||!resp.body) throw new Error("bad response");
@@ -1236,7 +1237,8 @@ const Friends={
     if(!inner||inner.app!=="onttakip-friend-v1") return;
     const sender=inner.id||"";
     if(!sender||sender===myId) return;
-    peerCodes[sender]=sourceCode; this.savePeerCodes();
+    const senderCode=inner.from||sourceCode;
+    peerCodes[sender]=senderCode; this.savePeerCodes();
     if(inner.kind==="friend_added"){
       const senderName=inner.name||"Arkadaş";
       const sysMsg={senderId:sender,senderName:senderName,text:`👥 ${senderName} kodunu girip seni ekledi — artık arkadaşsınız!`,tsMs:inner.ts||Date.now(),mine:false,peerId:sender,read:true};
@@ -1264,7 +1266,7 @@ const Friends={
     }
     // konum
     if(inner.lat==null||inner.lon==null) return;
-    const f={id:sender,name:inner.name||"Arkadaş",lat:Number(inner.lat),lon:Number(inner.lon),acc:(inner.acc!=null?Number(inner.acc):-1),tsMs:inner.ts||Date.now(),receivedMs:Date.now(),code:sourceCode,stepsToday:Number(inner.stepsToday||0),stepsWeek:Number(inner.stepsWeek||0),stepsMonth:Number(inner.stepsMonth||0)};
+    const f={id:sender,name:inner.name||"Arkadaş",lat:Number(inner.lat),lon:Number(inner.lon),acc:(inner.acc!=null?Number(inner.acc):-1),tsMs:inner.ts||Date.now(),receivedMs:Date.now(),code:senderCode,stepsToday:Number(inner.stepsToday||0),stepsWeek:Number(inner.stepsWeek||0),stepsMonth:Number(inner.stepsMonth||0)};
     knownFriends[sender]=f;
     this.saveKnown();
     renderFriendPins(); renderFriendsList(); renderLeaderboard(); updateChip();
