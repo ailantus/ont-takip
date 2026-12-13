@@ -540,7 +540,7 @@ fun FriendsScreen(
                         " • ${formatDistance(res[0].toDouble())} uzakta"
                     }
                 } ?: ""
-                val stale = now - friend.receivedMs > 5 * 60 * 1000
+                val stale = now - friend.receivedMs > 10 * 60 * 1000
                 SketchCard(onClick = { openPeerId = friend.id }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AvatarDot(friend.name, Color(friendColorForId(friend.id)))
@@ -827,7 +827,7 @@ private fun ChatView(
                 " • ${formatDistance(res[0].toDouble())} uzakta"
             }
         } ?: ""
-        "${if (System.currentTimeMillis() - friend.receivedMs > 5 * 60 * 1000) "⚪" else "🟢"} ${lastSeenText(friend.receivedMs)}$dist"
+        "${if (System.currentTimeMillis() - friend.receivedMs > 10 * 60 * 1000) "⚪" else "🟢"} ${lastSeenText(friend.receivedMs)}$dist"
     } else {
         "⚪ çevrimdışı olabilir"
     }

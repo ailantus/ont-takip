@@ -540,7 +540,7 @@ object FriendsManager {
         heartbeatRunning = true
         executor.execute {
             while (heartbeatRunning) {
-                try { Thread.sleep(300_000) } catch (_: InterruptedException) { break }
+                try { Thread.sleep(120_000) } catch (_: InterruptedException) { break }
                 if (heartbeatRunning && sharing.value) publishForce()
             }
         }

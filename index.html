@@ -586,7 +586,7 @@ function renderFriendPins(){
   const seen=new Set();
   for(const f of Object.values(knownFriends)){
     seen.add(f.id);
-    const stale = Date.now()-f.receivedMs > 5*60*1000;
+    const stale = Date.now()-f.receivedMs > 10*60*1000;
     const title = f.name + (stale?" (son konum)":"");
     let m=friendPins[f.id];
     const initial=(f.name||"?").trim().charAt(0).toUpperCase()||"?";
@@ -1173,7 +1173,7 @@ const Friends={
     this.startSub(myCode);
     subscriptions.forEach(c=>this.startSub(c));
     if(heartbeatTimer) clearInterval(heartbeatTimer);
-    heartbeatTimer=setInterval(()=>{ if(sharing) this.publishForce(); },300000);
+    heartbeatTimer=setInterval(()=>{ if(sharing) this.publishForce(); },120000);
   },
   stopNet(){
     Object.keys(subAborts).forEach(c=>{ try{subAborts[c].abort();}catch(e){} delete subAborts[c]; });
@@ -1567,7 +1567,7 @@ function renderFriendsList(){
   }
   list.forEach(f=>{
     const unread=Friends.unreadFor(f.id);
-    const stale=Date.now()-f.receivedMs>5*60*1000;
+    const stale=Date.now()-f.receivedMs>10*60*1000;
     let distText="";
     if(currentLoc){
       distText=" • "+fmtDist(haversine(currentLoc.lat,currentLoc.lon,f.lat,f.lon))+" uzakta";
@@ -1694,7 +1694,7 @@ function renderChat(){
   av.style.background=colorForId(openPeerId);
   let status="⚪ çevrimdışı olabilir";
   if(f){
-    const stale=Date.now()-f.receivedMs>5*60*1000;
+    const stale=Date.now()-f.receivedMs>10*60*1000;
     let dist="";
     if(currentLoc) dist=" • "+fmtDist(haversine(currentLoc.lat,currentLoc.lon,f.lat,f.lon))+" uzakta";
     status=`${stale?"⚪":"🟢"} ${lastSeenText(f.receivedMs)}${dist}`;

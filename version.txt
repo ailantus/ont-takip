@@ -1,2 +1,2 @@
-28
-ONT TAKİP 1.27 — Arkadaşı haritada göster düzeltmesi
+29
+ONT TAKİP 1.28 — Çevrimiçi göstergesi düzeltildi (nabız 2 dk, eşik 10 dk)
