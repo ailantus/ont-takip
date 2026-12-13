@@ -372,6 +372,7 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
       </div>
       <div id="chatMsgs"></div>
       <div class="chat-input-row" style="padding:10px 16px 16px;">
+        <button class="btn small" id="chatBuradayimBtn" style="flex:0 0 auto;background:#ffd23f;color:#222;">📍 Buradayım</button>
         <input type="text" id="chatInput" placeholder="Mesaj yaz…" maxlength="500">
         <button class="btn green small" id="chatSendBtn" style="flex:0 0 auto;">Gönder ➤</button>
       </div>
@@ -1186,6 +1187,21 @@ const Friends={
     this.dbPost("chat_post",{from_code:myCode,to_code:peerCode,deviceId:myId,name:myDisplayName(),text:clean,kind:"chat",ts:msg.tsMs});
     renderChat();
   },
+  sendBuradayim(toPeer){
+    if(!toPeer) return "Önce bir sohbet açın";
+    if(!currentLoc) return "Konum henüz bulunamadı, biraz bekleyip tekrar deneyin";
+    const peerCode=((knownFriends[toPeer]&&knownFriends[toPeer].code)||peerCodes[toPeer]||"");
+    if(!peerCode) return "Bu kişinin kodu henüz yok";
+    const link=`https://www.google.com/maps/search/?api=1&query=${currentLoc.lat.toFixed(6)},${currentLoc.lon.toFixed(6)}`;
+    const clean=`📍 Buradayım! Konumum: ${link}`.slice(0,500);
+    const msg={senderId:myId,senderName:myDisplayName(),text:clean,tsMs:Date.now(),mine:true,peerId:toPeer,read:true};
+    messages.push(msg); if(messages.length>200) messages=messages.slice(-200);
+    this.saveMessages();
+    if(Api.token) Api.call("messages_save",{peer_code:peerCode,text:clean,ts:msg.tsMs,mine:true},true).catch(()=>{});
+    this.publishForce();
+    this.dbPost("chat_post",{from_code:myCode,to_code:peerCode,deviceId:myId,name:myDisplayName(),text:clean,kind:"buradayim",ts:msg.tsMs});
+    return null;
+  },
   postTo(topic,payload,retry){
     retry=retry||0;
     try{
@@ -1264,7 +1280,8 @@ const Friends={
       if(openPeerId===deviceId) renderChat();
       return;
     }
-    const text=String(row.text||"").slice(0,500);
+    const isBuradayim = row.kind==="buradayim";
+    const text=String(row.text||"").slice(0,500)||(isBuradayim?"📍 Buradayım!":"");
     if(!text) return;
     if(messages.some(m=>m.peerId===deviceId&&m.tsMs===ts&&m.text===text&&!m.mine)) return;
     const isOpen = openPeerId===deviceId && document.visibilityState==="visible";
@@ -1275,7 +1292,10 @@ const Friends={
     updateBadges();
     if(openPeerId===deviceId) renderChat();
     renderFriendsList();
-    if(!isOpen) notifyNewMessage(msg);
+    if(!isOpen){
+      if(isBuradayim) notifyBuradayim(senderName,text,deviceId);
+      else notifyNewMessage(msg);
+    }
   },
   handleLine(line,sourceCode){
     let outer; try{ outer=JSON.parse(line); }catch(e){ return; }
@@ -1385,6 +1405,15 @@ function notifyFriendAdded(senderName,senderId){
   try{
     if(window.Notification&&Notification.permission==="granted"){
       const n=new Notification(`👥 ${senderName} seni ekledi`,{body:"Kodunu girip arkadaş olarak ekledi — haritada birbirinizi göreceksiniz.",tag:"ont-friend-"+senderId});
+      n.onclick=()=>{ window.focus(); openChatWith(senderId); };
+    }
+  }catch(e){}
+}
+function notifyBuradayim(senderName,text,senderId){
+  beep();
+  try{
+    if(window.Notification && Notification.permission==="granted"){
+      const n=new Notification(`📍 ${senderName} buradayım dedi!`,{body:text,tag:"ont-buradayim-"+senderId,icon:"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📍</text></svg>"});
       n.onclick=()=>{ window.focus(); openChatWith(senderId); };
     }
   }catch(e){}
@@ -1593,13 +1622,18 @@ function sendCurrentChat(){
   const input=$("chatInput");
   const text=input.value.trim();
   if(!text) return;
-  if(!subscriptions.length||!sharing){ toast("Önce bir kişinin kodunu ekleyin ve paylaşımı açın"); return; }
+  if(!subscriptions.length){ toast("Önce bir kişinin kodunu ekleyin"); return; }
   Friends.sendChat(text,openPeerId);
   input.value="";
   renderChat();
   input.focus();
 }
 $("chatSendBtn").addEventListener("click",sendCurrentChat);
+$("chatBuradayimBtn").addEventListener("click",()=>{
+  const err=Friends.sendBuradayim(openPeerId);
+  if(err) toast(err);
+  else { toast("📍 Konumun arkadaşına gönderildi"); renderChat(); }
+});
 $("chatInput").addEventListener("keydown",e=>{ if(e.key==="Enter") sendCurrentChat(); });
 
 /* Arkadaşlar kontrolleri */

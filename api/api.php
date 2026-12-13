@@ -301,7 +301,7 @@ try {
         $name = mb_substr(trim(strip_tags((string)($body['name'] ?? ''))), 0, 60);
         $text = mb_substr(trim((string)($body['text'] ?? '')), 0, 500);
         $ts = (int)($body['ts'] ?? (time() * 1000));
-        $kind = in_array(($body['kind'] ?? 'chat'), ['chat', 'friend_added'], true) ? $body['kind'] : 'chat';
+        $kind = in_array(($body['kind'] ?? 'chat'), ['chat', 'friend_added', 'buradayim'], true) ? $body['kind'] : 'chat';
         if (strlen($fromCode) < 4 || strlen($toCode) < 4) err('Geçersiz kod');
         if ($kind === 'chat' && $text === '') err('Mesaj boş olamaz');
         $findId = function ($code) use ($pdo) {
