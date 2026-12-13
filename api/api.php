@@ -84,7 +84,7 @@ function initSchema($pdo) {
         to_code VARCHAR(32) NOT NULL DEFAULT '',
         sender_name VARCHAR(100) NOT NULL DEFAULT '',
         text TEXT NOT NULL,
-        ts INTEGER NOT NULL DEFAULT 0,
+        ts BIGINT NOT NULL DEFAULT 0,
         kind VARCHAR(20) NOT NULL DEFAULT 'chat',
         device_id VARCHAR(64) NOT NULL DEFAULT ''
     )");
@@ -102,8 +102,19 @@ function initSchema($pdo) {
         steps_today INTEGER NOT NULL DEFAULT 0,
         steps_week INTEGER NOT NULL DEFAULT 0,
         steps_month INTEGER NOT NULL DEFAULT 0,
-        updated_at INTEGER NOT NULL DEFAULT 0
+        updated_at BIGINT NOT NULL DEFAULT 0
     )");
+    // MySQL'de eski INT zaman damgalarını BIGINT'a çevir (ms cinsinden ts 32-bit'e sığmaz)
+    if ($driver === 'mysql') {
+        try {
+            $chk = $pdo->query("SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'locations' AND COLUMN_NAME = 'updated_at'");
+            $ct = $chk ? $chk->fetchColumn() : '';
+            if ($ct && strpos($ct, 'bigint') === false) $pdo->exec("ALTER TABLE locations MODIFY updated_at BIGINT NOT NULL DEFAULT 0");
+            $chk2 = $pdo->query("SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'messages' AND COLUMN_NAME = 'ts'");
+            $ct2 = $chk2 ? $chk2->fetchColumn() : '';
+            if ($ct2 && strpos($ct2, 'bigint') === false) $pdo->exec("ALTER TABLE messages MODIFY ts BIGINT NOT NULL DEFAULT 0");
+        } catch (Exception $e) { /* bilgi şeması yoksa geç */ }
+    }
 }
 
 function normalizeCode($raw) {
