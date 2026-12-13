@@ -45,6 +45,10 @@ function db() {
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     ]);
+    // Türkçe karakterler (çşğüöıİ) için bağlantı karakter seti
+    if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+        try { $pdo->exec("SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci"); } catch (Exception $e) { /* yok say */ }
+    }
     initSchema($pdo);
     return $pdo;
 }
@@ -121,6 +125,14 @@ function initSchema($pdo) {
             $chk2 = $pdo->query("SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'messages' AND COLUMN_NAME = 'ts'");
             $ct2 = $chk2 ? $chk2->fetchColumn() : '';
             if ($ct2 && strpos($ct2, 'bigint') === false) $pdo->exec("ALTER TABLE messages MODIFY ts BIGINT NOT NULL DEFAULT 0");
+            // Mevcut tabloları utf8mb4'e çevir (Türkçe karakterler bozulmasın)
+            foreach (['users', 'messages', 'codes', 'locations'] as $tbl) {
+                $ct3 = $pdo->query("SELECT TABLE_COLLATION FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '$tbl'");
+                $coll = $ct3 ? $ct3->fetchColumn() : '';
+                if ($coll && strpos($coll, 'utf8mb4') === false) {
+                    $pdo->exec("ALTER TABLE $tbl CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+                }
+            }
         } catch (Exception $e) { /* bilgi şeması yoksa geç */ }
     }
 }
