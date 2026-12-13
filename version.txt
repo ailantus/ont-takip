@@ -1,2 +1,2 @@
-12
-ONT TAKİP 1.11 — Mesaj bildirimi her mesajda çalar + web Buradayım bağlantısı düzeltildi
+13
+ONT TAKİP 1.12 — Buradayım taze hassas GPS ile gönderir; site önbelleksiz yenilenir

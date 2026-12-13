@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <meta name="theme-color" content="#FFF6E5">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1187,20 +1190,37 @@ const Friends={
     this.dbPost("chat_post",{from_code:myCode,to_code:peerCode,deviceId:myId,name:myDisplayName(),text:clean,kind:"chat",ts:msg.tsMs});
     renderChat();
   },
-  sendBuradayim(toPeer){
-    if(!toPeer) return "Önce bir sohbet açın";
-    if(!currentLoc) return "Konum henüz bulunamadı, biraz bekleyip tekrar deneyin";
+  sendBuradayim(toPeer,done){
+    if(!toPeer){ done&&done("Önce bir sohbet açın"); return; }
     const peerCode=((knownFriends[toPeer]&&knownFriends[toPeer].code)||peerCodes[toPeer]||"");
-    if(!peerCode) return "Bu kişinin kodu henüz yok";
-    const link=`https://www.google.com/maps/search/?api=1&query=${currentLoc.lat.toFixed(6)},${currentLoc.lon.toFixed(6)}`;
-    const clean=`📍 Buradayım! Konumum: ${link}`.slice(0,500);
-    const msg={senderId:myId,senderName:myDisplayName(),text:clean,tsMs:Date.now(),mine:true,peerId:toPeer,read:true};
-    messages.push(msg); if(messages.length>200) messages=messages.slice(-200);
-    this.saveMessages();
-    if(Api.token) Api.call("messages_save",{peer_code:peerCode,text:clean,ts:msg.tsMs,mine:true},true).catch(()=>{});
-    this.publishForce();
-    this.dbPost("chat_post",{from_code:myCode,to_code:peerCode,deviceId:myId,name:myDisplayName(),text:clean,kind:"buradayim",ts:msg.tsMs});
-    return null;
+    if(!peerCode){ done&&done("Bu kişinin kodu henüz yok"); return; }
+    const finish=(lat,lon,acc)=>{
+      const accText=(acc!=null&&acc>=0)?` (±${Math.round(acc)} m)`:"";
+      const link=`https://www.google.com/maps/search/?api=1&query=${Number(lat).toFixed(6)},${Number(lon).toFixed(6)}`;
+      const clean=`📍 Buradayım! Konumum${accText}: ${link}`.slice(0,500);
+      const msg={senderId:myId,senderName:myDisplayName(),text:clean,tsMs:Date.now(),mine:true,peerId:toPeer,read:true};
+      messages.push(msg); if(messages.length>200) messages=messages.slice(-200);
+      this.saveMessages();
+      if(Api.token) Api.call("messages_save",{peer_code:peerCode,text:clean,ts:msg.tsMs,mine:true},true).catch(()=>{});
+      currentLoc={lat:Number(lat),lon:Number(lon),acc:acc!=null?acc:-1,speed:-1,t:Date.now()};
+      this.publishForce();
+      this.dbPost("chat_post",{from_code:myCode,to_code:peerCode,deviceId:myId,name:myDisplayName(),text:clean,kind:"buradayim",ts:msg.tsMs});
+      done&&done(null);
+    };
+    let finished=false;
+    const fallback=()=>{
+      if(finished) return; finished=true;
+      if(currentLoc) finish(currentLoc.lat,currentLoc.lon,currentLoc.acc);
+      else done&&done("Konum bulunamadı — GPS açık mı kontrol edin");
+    };
+    if(!navigator.geolocation){ fallback(); return; }
+    // Taze, hassas düzeltme al (önbellek/ağ konumu yanlış gösterebilir)
+    navigator.geolocation.getCurrentPosition(
+      pos=>{ if(finished) return; finished=true; finish(pos.coords.latitude,pos.coords.longitude,pos.coords.accuracy); },
+      ()=>fallback(),
+      {enableHighAccuracy:true,maximumAge:0,timeout:12000}
+    );
+    setTimeout(fallback,13000);
   },
   postTo(topic,payload,retry){
     retry=retry||0;
@@ -1644,9 +1664,11 @@ function sendCurrentChat(){
 }
 $("chatSendBtn").addEventListener("click",sendCurrentChat);
 $("chatBuradayimBtn").addEventListener("click",()=>{
-  const err=Friends.sendBuradayim(openPeerId);
-  if(err) toast(err);
-  else { toast("📍 Konumun arkadaşına gönderildi"); renderChat(); }
+  toast("📍 Hassas konum alınıyor…");
+  Friends.sendBuradayim(openPeerId,err=>{
+    if(err) toast(err);
+    else { toast("📍 Konumun arkadaşına gönderildi"); renderChat(); }
+  });
 });
 $("chatInput").addEventListener("keydown",e=>{ if(e.key==="Enter") sendCurrentChat(); });
 
