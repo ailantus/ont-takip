@@ -1,2 +1,2 @@
-10
-ONT TAKİP 1.9 — Kodlar veritabanında kalıcı saklanır
+11
+ONT TAKİP 1.10 — Mesaj yazma alanı ekranı tam kaplar

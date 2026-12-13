@@ -189,7 +189,7 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
 .bubble .bt{font-size:15px; word-wrap:break-word;}
 .bubble .btime{font-size:10px; color:var(--gray); text-align:right; margin-top:2px;}
 .chat-input-row{display:flex; gap:10px; align-items:stretch;}
-.chat-input-row input{flex:1;}
+.chat-input-row input{flex:1 1 auto;min-width:0;width:100%;}
 .chat-head{display:flex; align-items:center; gap:10px;}
 /* ---------- Geçmiş ---------- */
 .pills{display:flex; gap:8px; flex-wrap:wrap;}
@@ -368,11 +368,11 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
           <div id="chatName" style="font-size:17px;font-weight:900;">Arkadaş</div>
           <div id="chatStatus" style="font-size:12px;color:var(--gray);">…</div>
         </div>
+        <button class="btn small" id="chatBuradayimBtn" style="flex:0 0 auto;background:#ffd23f;color:#222;">📍 Buradayım</button>
         <button class="btn blue small" id="chatMapBtn" style="flex:0 0 auto;width:58px;">🗺</button>
       </div>
       <div id="chatMsgs"></div>
       <div class="chat-input-row" style="padding:10px 16px 16px;">
-        <button class="btn small" id="chatBuradayimBtn" style="flex:0 0 auto;background:#ffd23f;color:#222;">📍 Buradayım</button>
         <input type="text" id="chatInput" placeholder="Mesaj yaz…" maxlength="500">
         <button class="btn green small" id="chatSendBtn" style="flex:0 0 auto;">Gönder ➤</button>
       </div>
