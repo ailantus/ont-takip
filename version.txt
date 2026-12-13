@@ -1,2 +1,2 @@
-14
-ONT TAKİP 1.13 — Sağ üst uydu göstergesi + GPS yoksa GSM yedeği
+15
+ONT TAKİP 1.14 — Uydu göstergesi başlığın yanında: şekil + sayı

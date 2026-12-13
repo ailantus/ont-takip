@@ -243,6 +243,7 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
         <h1>ONT TAKİP</h1>
         <p class="subtitle">Yürüyüşünü karala, rotan kalsın! ✦</p>
       </div>
+      <div class="gps-chip" id="gpsChip" style="margin-left:10px;">🛰 —</div>
       <button class="btn small yellow" id="accountBtn" style="margin-left:auto;flex:0 0 auto;">👤 Giriş</button>
     </div>
     <div class="squiggle"></div>
@@ -262,7 +263,6 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
         <div class="map-chip" id="statusChip">○ Hazır</div>
         <div id="gpsWarn">⚠️ Cihazda konum servisleri kapalı olabilir — tarayıcı/site ayarlarından konumu açın</div>
         <div class="map-controls">
-          <div class="gps-chip" id="gpsChip">🛰 —</div>
           <button class="mbtn" id="btnCenter" title="Konumuma git" aria-label="Konumuma git">◎</button>
           <button class="mbtn" id="btnZoomIn" title="Yakınlaştır" aria-label="Yakınlaştır">＋</button>
           <button class="mbtn" id="btnZoomOut" title="Uzaklaştır" aria-label="Uzaklaştır">－</button>
@@ -655,7 +655,7 @@ function updateChip(){
 function updateInfo(){
   const gc=$("gpsChip");
   if(gc){
-    if(currentLoc&&currentLoc.acc>=0) gc.textContent=(currentLoc.acc<=50?`🛰 GPS ±${Math.round(currentLoc.acc)} m`:`📡 GSM ±${Math.round(currentLoc.acc)} m`);
+    if(currentLoc&&currentLoc.acc>=0) gc.textContent=(currentLoc.acc<=50?`🛰 ±${Math.round(currentLoc.acc)}`:`📡 ±${Math.round(currentLoc.acc)}`);
     else if(currentLoc) gc.textContent="📡 GSM";
     else gc.textContent="🛰 —";
   }
