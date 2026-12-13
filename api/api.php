@@ -3,7 +3,14 @@
 // Tek dosyalık API: ?action=register|login|me|profile|regenerate_code|friends_add|friends_remove|steps_sync|messages_save|messages_get|leaderboard|ping
 // Yapılandırma: aynı klasördeki config.php (bkz. config.example.php) veya ONT_DB_DSN / ONT_DB_USER / ONT_DB_PASS ortam değişkenleri.
 
-header("Access-Control-Allow-Origin: *");
+$origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+if ($origin !== '') {
+    header("Access-Control-Allow-Origin: $origin");
+    header("Access-Control-Allow-Credentials: true");
+    header("Vary: Origin");
+} else {
+    header("Access-Control-Allow-Origin: *");
+}
 header("Access-Control-Allow-Methods: GET, POST, OPTIONS");
 header("Access-Control-Allow-Headers: Content-Type, Authorization");
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') { http_response_code(204); exit; }

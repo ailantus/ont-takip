@@ -1811,7 +1811,7 @@ const Api={
     if(this.available===false) throw new Error("api yok");
     const headers={"Content-Type":"application/json"};
     if(auth&&this.token) headers["Authorization"]="Bearer "+this.token;
-    const res=await fetch(this.base+"?action="+action,{method:"POST",headers:headers,body:JSON.stringify(payload||{})});
+    const res=await fetch(this.base+"?action="+action,{method:"POST",credentials:"include",headers:headers,body:JSON.stringify(payload||{})});
     const data=await res.json().catch(()=>({ok:false,error:"Sunucu yanıtı okunamadı"}));
     if(!res.ok||data.ok===false) throw new Error(data.error||("HTTP "+res.status));
     this.available=true;
@@ -1819,15 +1819,25 @@ const Api={
   },
   async probe(){
     if(this.available!==null) return this.available;
-    const candidates=["api/api.php","https://ont-takip.infinityfreeapp.com/api/api.php"];
+    const candidates=["api/api.php","https://bekon.rf.gd/api/api.php","https://ont-takip.infinityfreeapp.com/api/api.php"];
+    let sawChallenge=false;
     for(const cand of candidates){
       try{
-        const res=await fetch(cand+"?action=ping",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({})});
-        const d=await res.json().catch(()=>({}));
+        const res=await fetch(cand+"?action=ping",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({})});
+        const txt=await res.text();
+        if(txt.includes("slowAES")) sawChallenge=true;
+        let d={}; try{ d=JSON.parse(txt); }catch(e){}
         if(d&&d.ok){ this.base=cand; this.available=true; break; }
       }catch(e){}
     }
-    if(this.available===null) this.available=false;
+    if(this.available===null){
+      this.available=false;
+      // InfinityFree çerez sınavı normal sayfa gezinmesinde çözülür; bir kez otomatik yenile
+      if(sawChallenge && !sessionStorage.getItem("ont_challenge_reload")){
+        try{ sessionStorage.setItem("ont_challenge_reload","1"); }catch(e){}
+        location.reload();
+      }
+    }
     updateAccountBtn();
     return this.available;
   },
