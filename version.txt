@@ -1,2 +1,2 @@
-11
-ONT TAKİP 1.10 — Mesaj yazma alanı ekranı tam kaplar
+12
+ONT TAKİP 1.11 — Mesaj bildirimi her mesajda çalar + web Buradayım bağlantısı düzeltildi

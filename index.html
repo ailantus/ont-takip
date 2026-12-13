@@ -1544,10 +1544,18 @@ function escapeHtml(s){
   return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
 function linkifyHtml(s){
-  return escapeHtml(s).replace(/https?:\/\/[^\s&lt;&quot;]+/g,u=>{
+  s=String(s);
+  const re=/https?:\/\/[^\s<>"']+/g;
+  let out="",last=0,m;
+  while((m=re.exec(s))!==null){
+    out+=escapeHtml(s.slice(last,m.index));
+    const u=m[0];
     const label=u.includes("google.com/maps")?"📍 Konumu Haritada Gör":u;
-    return `<a href="${u}" target="_blank" rel="noopener" style="color:#1565c0;text-decoration:underline;font-weight:700;">${label}</a>`;
-  });
+    out+=`<a href="${escapeHtml(u)}" target="_blank" rel="noopener" style="color:#1565c0;text-decoration:underline;font-weight:700;">${escapeHtml(label)}</a>`;
+    last=m.index+u.length;
+  }
+  out+=escapeHtml(s.slice(last));
+  return out;
 }
 $("friendList").addEventListener("click",e=>{
   const b=e.target.closest("[data-fact]"); if(!b) return;
