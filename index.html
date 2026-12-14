@@ -1319,6 +1319,11 @@ const Friends={
     loop();
   },
   async pollOnce(){
+    if(typeof Api!=="undefined"&&Api.available===false){
+      Api.available=null;
+      try{ await Api.probe(); }catch(e){}
+      if(Api.available===false) return;
+    }
     if(subscriptions.length){
       try{
         const res=await fetch(Api.base+"?action=locations_get&codes="+encodeURIComponent(subscriptions.join(",")),{credentials:"include"});
@@ -1326,6 +1331,7 @@ const Friends={
         if(txt.includes("slowAES")){ challengeReload(); throw new Error("challenge"); }
         const d=JSON.parse(txt);
         if(d&&d.ok){
+          challengeOk();
           connected=true; this.updateShareUI();
           (d.locations||[]).forEach(row=>this.handleDbLocation(row));
         }
@@ -1338,6 +1344,7 @@ const Friends={
         if(txt.includes("slowAES")){ challengeReload(); throw new Error("challenge"); }
         const d=JSON.parse(txt);
         if(d&&d.ok){
+          challengeOk();
           connected=true; this.updateShareUI();
           (d.messages||[]).forEach(row=>{
             this.handleDbChat(row);
@@ -1668,13 +1675,18 @@ function renderFriendsList(){
     box.appendChild(card);
   });
 }
+let lastChallengeReload=0;
+try{ lastChallengeReload=+(sessionStorage.getItem("ont_challenge_reload_ts")||0); }catch(e){}
 function challengeReload(){
-  try{
-    if(!sessionStorage.getItem("ont_challenge_reload")){
-      sessionStorage.setItem("ont_challenge_reload","1");
-      location.reload();
-    }
-  }catch(e){}
+  const now=Date.now();
+  if(now-lastChallengeReload<5*60*1000) return; // en fazla 5 dakikada bir yenile
+  lastChallengeReload=now;
+  try{ sessionStorage.setItem("ont_challenge_reload_ts",String(now)); }catch(e){}
+  location.reload();
+}
+function challengeOk(){
+  lastChallengeReload=0;
+  try{ sessionStorage.removeItem("ont_challenge_reload_ts"); sessionStorage.removeItem("ont_challenge_reload"); }catch(e){}
 }
 function escapeHtml(s){
   return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
