@@ -38,10 +38,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -226,6 +228,12 @@ fun VehicleApp() {
     var vehicleMap by remember { mutableStateOf<Map<String, Friend>>(emptyMap()) }
     var phoneLoc by remember { mutableStateOf<TrackPoint?>(null) }
     var historyPoints by remember { mutableStateOf<List<TrackPoint>>(emptyList()) }
+    var calYear by remember { mutableIntStateOf(java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)) }
+    var calMonth by remember { mutableIntStateOf(java.util.Calendar.getInstance().get(java.util.Calendar.MONTH)) }
+    var calDayKm by remember { mutableStateOf<Map<String, Float>>(emptyMap()) }
+    var dayPopKey by remember { mutableStateOf<String?>(null) }
+    var dayPopText by remember { mutableStateOf("") }
+    var dayPopPts by remember { mutableStateOf<List<TrackPoint>>(emptyList()) }
     var historyId by remember { mutableStateOf<String?>(null) }
     var focusPoint by remember { mutableStateOf<TrackPoint?>(null) }
     var focusTick by remember { mutableIntStateOf(0) }
@@ -359,12 +367,96 @@ fun VehicleApp() {
     val selected: VehicleEntry? = vehicles.firstOrNull { keyOf(it) == selectedKey } ?: vehicles.firstOrNull()
     val selectedFriend: Friend? = selected?.let { vehicleMap[keyOf(it)] }
 
+    suspend fun loadCalMonth(entry: VehicleEntry) {
+        val beginCal = java.util.Calendar.getInstance().apply {
+            set(calYear, calMonth, 1, 0, 0, 0); set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val endCal = java.util.Calendar.getInstance().apply {
+            set(calYear, calMonth, 1, 0, 0, 0); set(java.util.Calendar.MILLISECOND, 0)
+            add(java.util.Calendar.MONTH, 1)
+        }
+        val begin = beginCal.timeInMillis
+        val end = minOf(endCal.timeInMillis, System.currentTimeMillis())
+        try {
+            val resp = AccountSync.dbGetAuth("vehicle_history", "code=${entry.code}&deviceid=${entry.deviceId}&begin=$begin&end=$end")
+            val arr = resp.optJSONArray("points") ?: return
+            val pts = mutableListOf<TrackPoint>()
+            for (i in 0 until arr.length()) {
+                val a = arr.optJSONArray(i) ?: continue
+                pts.add(TrackPoint(a.optDouble(0, 0.0), a.optDouble(1, 0.0), a.optLong(2, 0L), a.optDouble(3, -1.0).toFloat(), -1f))
+            }
+            pts.sortBy { it.timeMs }
+            val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            val map = mutableMapOf<String, Float>()
+            for (i in pts.indices) {
+                val k = fmt.format(java.util.Date(pts[i].timeMs))
+                if (!map.containsKey(k)) map[k] = 0f
+                if (i > 0) {
+                    val pk = fmt.format(java.util.Date(pts[i - 1].timeMs))
+                    if (pk == k) {
+                        val r = FloatArray(1)
+                        Location.distanceBetween(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon, r)
+                        map[k] = map[k]!! + r[0]
+                    }
+                }
+            }
+            if (entry.deviceId == selected?.deviceId) calDayKm = map
+        } catch (_: Exception) {}
+    }
+
+    fun openDay(entry: VehicleEntry, dayKey: String) {
+        dayPopKey = dayKey
+        dayPopText = "Yükleniyor…"
+        dayPopPts = emptyList()
+        scope.launch {
+            try {
+                val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                val dt = fmt.parse(dayKey) ?: return@launch
+                val begin = dt.time
+                val end = minOf(begin + 86400000L, System.currentTimeMillis())
+                val resp = AccountSync.dbGetAuth("vehicle_history", "code=${entry.code}&deviceid=${entry.deviceId}&begin=$begin&end=$end")
+                val arr = resp.optJSONArray("points")
+                val pts = mutableListOf<TrackPoint>()
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val a = arr.optJSONArray(i) ?: continue
+                        pts.add(TrackPoint(a.optDouble(0, 0.0), a.optDouble(1, 0.0), a.optLong(2, 0L), a.optDouble(3, -1.0).toFloat(), -1f))
+                    }
+                }
+                pts.sortBy { it.timeMs }
+                if (pts.size < 2) {
+                    dayPopText = "Bu gün için yeterli konum kaydı yok — kayıt devam ediyor.\nAraç hareket ettikçe rota kaydedilir."
+                    historyPoints = emptyList(); historyId = null
+                } else {
+                    var dist = 0.0
+                    for (i in 1 until pts.size) {
+                        val r = FloatArray(1)
+                        Location.distanceBetween(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon, r)
+                        dist += r[0].toDouble()
+                    }
+                    val timeFmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale("tr", "TR"))
+                    dayPopText = "🚗 ${entry.label.ifBlank { entry.deviceId }}\n📍 ${pts.size} nokta • 🛣 ${formatDistance(dist)}\n🕐 ${timeFmt.format(java.util.Date(pts[0].timeMs))} – ${timeFmt.format(java.util.Date(pts[pts.size - 1].timeMs))}"
+                    dayPopPts = pts
+                    historyPoints = pts
+                    historyId = "vh-${System.currentTimeMillis()}"
+                }
+            } catch (e: Exception) {
+                dayPopText = "Yüklenemedi: ${e.message}"
+            }
+        }
+    }
+
+
     LaunchedEffect(selected?.let { keyOf(it) }) {
         centeredOnce = false
         historyPoints = emptyList()
         historyId = null
         smsNumber = selected?.sim?.ifBlank { "+905320540665" } ?: "+905320540665"
         plateInput = selected?.label ?: ""
+        val nowC = java.util.Calendar.getInstance()
+        calYear = nowC.get(java.util.Calendar.YEAR); calMonth = nowC.get(java.util.Calendar.MONTH)
+        calDayKm = emptyMap()
+        selected?.let { if (isLoggedIn) loadCalMonth(it) }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -650,21 +742,78 @@ fun VehicleApp() {
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    val cal = java.util.Calendar.getInstance()
-                    cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0); cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0)
-                    val todayStart = cal.timeInMillis
-                    val nowMs = System.currentTimeMillis()
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SketchButton("📜 Bugün", Ui.Blue, Color.White, modifier = Modifier.weight(1f), fontSize = 12, heightDp = 42) {
-                            fetchHistory(entry, todayStart, nowMs)
+                    Text("📅 Sürüş Geçmişi — Aylık Takvim", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SketchButton("‹", Color.White, modifier = Modifier.width(44.dp), fontSize = 16, heightDp = 36) {
+                            val c = java.util.Calendar.getInstance(); c.set(calYear, calMonth, 1)
+                            c.add(java.util.Calendar.MONTH, -1)
+                            calYear = c.get(java.util.Calendar.YEAR); calMonth = c.get(java.util.Calendar.MONTH)
+                            calDayKm = emptyMap()
+                            scope.launch { loadCalMonth(entry) }
                         }
-                        SketchButton("Dün", Color.White, modifier = Modifier.weight(1f), fontSize = 12, heightDp = 42) {
-                            fetchHistory(entry, todayStart - 86400000L, todayStart)
-                        }
-                        SketchButton("7 Gün", Color.White, modifier = Modifier.weight(1f), fontSize = 12, heightDp = 42) {
-                            fetchHistory(entry, nowMs - 7 * 86400000L, nowMs)
+                        val monthTitle = java.text.SimpleDateFormat("MMMM yyyy", java.util.Locale("tr", "TR")).format(java.util.Calendar.getInstance().apply { set(calYear, calMonth, 1) }.time)
+                        Text(monthTitle, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                        val nowCal = java.util.Calendar.getInstance()
+                        val isCurrentMonth = calYear == nowCal.get(java.util.Calendar.YEAR) && calMonth == nowCal.get(java.util.Calendar.MONTH)
+                        SketchButton("›", Color.White, modifier = Modifier.width(44.dp), fontSize = 16, heightDp = 36, enabled = !isCurrentMonth) {
+                            val c = java.util.Calendar.getInstance(); c.set(calYear, calMonth, 1)
+                            c.add(java.util.Calendar.MONTH, 1)
+                            calYear = c.get(java.util.Calendar.YEAR); calMonth = c.get(java.util.Calendar.MONTH)
+                            calDayKm = emptyMap()
+                            scope.launch { loadCalMonth(entry) }
                         }
                     }
+                    Spacer(Modifier.height(6.dp))
+                    Row {
+                        listOf("Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz").forEach { w ->
+                            Text(w, modifier = Modifier.weight(1f), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF8A7F6B), textAlign = TextAlign.Center)
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    run {
+                        val firstCal = java.util.Calendar.getInstance().apply { set(calYear, calMonth, 1) }
+                        val firstDow = (firstCal.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7
+                        val daysIn = firstCal.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)
+                        val todayKey = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                        val cells = List(firstDow) { 0 } + (1..daysIn).toList()
+                        cells.chunked(7).forEach { rowDays ->
+                            Row {
+                                rowDays.forEach { d ->
+                                    if (d == 0) {
+                                        Spacer(Modifier.weight(1f))
+                                    } else {
+                                        val dtKey = "%04d-%02d-%02d".format(calYear, calMonth + 1, d)
+                                        val isToday = dtKey == todayKey
+                                        val future = dtKey > todayKey
+                                        val km = calDayKm[dtKey]
+                                        Box(
+                                            modifier = Modifier.weight(1f).padding(1.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(if (isToday) Ui.Yellow else Color.White)
+                                                .border(if (isToday) 2.dp else 1.dp, if (isToday) Ui.Ink else Color(0xFFD8CFBB), RoundedCornerShape(8.dp))
+                                                .then(if (!future) Modifier.clickable { openDay(entry, dtKey) } else Modifier)
+                                                .padding(vertical = 4.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                Text("$d", fontSize = 12.sp, fontWeight = if (isToday) FontWeight.Black else FontWeight.Bold, color = if (future) Color(0xFFB9AF9C) else Ui.Ink)
+                                                if (km != null) {
+                                                    Text(
+                                                        if (km >= 1000f) String.format(java.util.Locale("tr", "TR"), "%.1f km", km / 1000f)
+                                                        else if (km > 0f) "${km.toInt()} m" else "•",
+                                                        fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6B6257)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                repeat((7 - rowDays.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                    Text("• işareti kayıt olan günleri gösterir. Güne dokununca popup açılır.", fontSize = 11.sp, color = Color(0xFF8A7F6B))
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = plateInput,
@@ -880,6 +1029,21 @@ fun VehicleApp() {
             }
         }
     }
+    }
+    if (dayPopKey != null) {
+        val titleFmt = java.text.SimpleDateFormat("d MMMM yyyy EEEE", java.util.Locale("tr", "TR"))
+        val titleDate = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(dayPopKey!!)
+        AlertDialog(
+            onDismissRequest = { dayPopKey = null },
+            title = { Text("📅 " + (titleDate?.let { titleFmt.format(it) } ?: dayPopKey!!)) },
+            text = { Text(dayPopText) },
+            confirmButton = {
+                TextButton(onClick = { dayPopKey = null }) { Text("🗺 Rotayı Göster") }
+            },
+            dismissButton = {
+                TextButton(onClick = { dayPopKey = null }) { Text("Kapat") }
+            }
+        )
     }
 }
 
