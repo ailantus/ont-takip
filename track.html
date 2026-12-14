@@ -71,7 +71,8 @@
     <button class="btn white" id="gotoBtn">◎ Araca Git</button>
   </div>
   <div id="histCal" style="margin-top:12px;border-top:2px dashed #2B2B2B33;padding-top:10px;">
-    <div style="font-weight:900;font-size:14px;">📅 Sürüş Geçmişi — Aylık Takvim</div>
+    <div id="calHead" style="font-weight:900;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;">📅 Sürüş Geçmişi — Aylık Takvim <span id="calGear" style="display:inline-block;">⚙</span></div>
+    <div id="calBody" style="display:none;">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;">
       <button class="btn white" id="calPrev" style="padding:2px 12px;min-height:36px;">‹</button>
       <div id="calTitle" style="font-weight:900;font-size:15px;">…</div>
@@ -79,11 +80,35 @@
     </div>
     <div id="calGrid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px;text-align:center;"></div>
     <div class="info" style="font-size:11px;margin-top:6px;">• işareti kayıt olan günleri gösterir. Güne dokununca popup açılır.</div>
+    </div>
   </div>
+  <div style="margin-top:12px;border-top:2px dashed #2B2B2B33;padding-top:10px;">
+    <div id="fuelHead" style="font-weight:900;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;">⛽ Yakıt <span id="fuelGear" style="display:inline-block;">⚙</span></div>
+    <div id="fuelBody" style="display:none;">
+      <div class="row" id="fuelTypeRow" style="margin-top:8px;">
+        <button class="btn white" data-fuel="benzin" style="flex:1;">Benzin</button>
+        <button class="btn white" data-fuel="dizel" style="flex:1;">Dizel</button>
+        <button class="btn white" data-fuel="lpg" style="flex:1;">LPG</button>
+      </div>
+      <label class="flabel" for="fuelInput">100 KM'DE TÜKETİM (L/100KM)</label>
+      <input id="fuelInput" type="text" inputmode="decimal" placeholder="örn: 7,5">
+      <div class="row">
+        <button class="btn green" id="fuelSaveBtn">Yakıtı Kaydet</button>
+        <button class="btn white" id="fuelRefreshBtn">↻ Fiyatları Güncelle</button>
+      </div>
+      <div class="info" id="fuelInfo" style="margin-top:8px;white-space:pre-line;"></div>
+      <div class="info" id="fuelSrc" style="font-size:11px;"></div>
+    </div>
+  </div>
+  <div style="margin-top:12px;border-top:2px dashed #2B2B2B33;padding-top:10px;">
+    <div id="plateHead" style="font-weight:900;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;">🏷 Plaka <span id="plateGear" style="display:inline-block;">⚙</span></div>
+    <div id="plateBody" style="display:none;">
   <div class="row" style="margin-top:8px;">
     <input id="plateInput" type="text" placeholder="Plaka (örn: 34BAS569)" style="flex:1;min-width:160px;height:40px;">
     <button class="btn white" id="renameBtn">Plakayı Kaydet</button>
     <button class="btn red" id="removeBtn">🗑 Aracı Kaldır</button>
+  </div>
+    </div>
   </div>
   <div class="err" id="appErr"></div>
 </div>
@@ -164,6 +189,7 @@ async function loadStatus(){
     await refreshLatest();
     calCursor=new Date(); calCursor.setDate(1); calCursor.setHours(0,0,0,0);
     loadCalMonth();
+    applyVehicleFuelUI(); fetchFuelPrices(false); fetchFuelUsage();
   }catch(e){ $("statusLine").textContent=""; $("appErr").textContent=String(e.message||e); }
 }
 function renderChips(){
@@ -174,7 +200,7 @@ function renderChips(){
     const spdKmh = latestPos && latestPos.moving ? (latestPos.speed>300 ? latestPos.speed/1000 : latestPos.speed) : 0;
     const spd = (v.deviceId===selectedDeviceId && spdKmh>0) ? " • "+Math.round(spdKmh)+" km/sa" : "";
     b.textContent="🚗 "+plateOf(v)+spd;
-    b.onclick=()=>{ selectedDeviceId=v.deviceId; renderChips(); refreshLatest(); calCursor=new Date(); calCursor.setDate(1); calCursor.setHours(0,0,0,0); loadCalMonth(); };
+    b.onclick=()=>{ selectedDeviceId=v.deviceId; renderChips(); refreshLatest(); calCursor=new Date(); calCursor.setDate(1); calCursor.setHours(0,0,0,0); loadCalMonth(); applyVehicleFuelUI(); fetchFuelUsage(); };
     box.appendChild(b);
   });
 }
@@ -237,6 +263,89 @@ let calCursor=new Date(); calCursor.setDate(1); calCursor.setHours(0,0,0,0);
 let calDataDays=new Set();
 let calDayKm={};
 function calKey(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+let fuelPrices=null, fuelUsage=[], fuelTypeSel="benzin";
+function selVehicle(){ return vehicles.find(v=>v.deviceId===selectedDeviceId)||null; }
+function effFuelType(){ const v=selVehicle(); return (v&&["benzin","dizel","lpg"].includes(v.fuelType))?v.fuelType:fuelTypeSel; }
+function effL100(){ const v=selVehicle(); const inp=parseFloat((($("fuelInput")||{}).value||"").replace(",",".")); if(!isNaN(inp)&&inp>0) return inp; return v&&v.fuelL100>0?v.fuelL100:0; }
+async function fetchFuelPrices(force){
+  try{ const d=await api("fuel_prices",{city:"istanbul-avrupa",force:!!force}); if(d&&d.ok){ fuelPrices=d; renderFuelInfo(); syncFuelUsage(); } }catch(e){}
+}
+async function fetchFuelUsage(){
+  const code=getCode(); if(!code||!selectedDeviceId) return;
+  try{ const d=await api("fuel_usage_list",{code,deviceid:selectedDeviceId,days:62}); if(d&&d.ok){ fuelUsage=d.rows||[]; renderFuelInfo(); } }catch(e){}
+}
+async function syncFuelUsage(){
+  const code=getCode(); if(!code||!selectedDeviceId||!fuelPrices) return;
+  const ft=effFuelType(); const price=Number(fuelPrices[ft]||0); const l100=effL100();
+  if(price<=0||l100<=0) return;
+  const entries=Object.entries(calDayKm).filter(([k,m])=>m>0);
+  if(!entries.length) return;
+  try{
+    for(const [day,meters] of entries){
+      const km=meters/1000, liters=km*l100/100;
+      await api("fuel_usage_save",{code,deviceid:selectedDeviceId,day,km,liters,price,cost:liters*price,fueltype:ft,l100});
+    }
+    await fetchFuelUsage();
+  }catch(e){}
+}
+function markFuelTypeChips(){
+  document.querySelectorAll("#fuelTypeRow button[data-fuel]").forEach(b=>{
+    const sel=b.dataset.fuel===effFuelType();
+    b.style.background=sel?"#FFD93D":"#fff";
+  });
+}
+function renderFuelInfo(){
+  markFuelTypeChips();
+  const info=$("fuelInfo"), src=$("fuelSrc"); if(!info) return;
+  const ft=effFuelType(); const l100=effL100();
+  const price=fuelPrices?Number(fuelPrices[ft]||0):0;
+  if(!fuelPrices||price<=0){ if(l100>0) info.textContent="⛽ Fiyatlar yükleniyor…"; return; }
+  const typeName=ft==="dizel"?"Dizel":ft==="lpg"?"LPG":"Benzin";
+  const nf0=new Intl.NumberFormat("tr-TR",{maximumFractionDigits:0});
+  const nf1=new Intl.NumberFormat("tr-TR",{minimumFractionDigits:1,maximumFractionDigits:1});
+  const nf2=new Intl.NumberFormat("tr-TR",{minimumFractionDigits:2,maximumFractionDigits:2});
+  let out=`⛽ ${typeName} ${nf2.format(price)} ₺/L`;
+  if(l100>0){
+    out+=` • 100 km ≈ ₺${nf0.format(price*l100)}`;
+    const todayKey=calKey(new Date());
+    const cutoff=calKey(new Date(Date.now()-6*86400000));
+    const monthPrefix=todayKey.slice(0,7);
+    let t={km:0,l:0,c:0}, w={km:0,l:0,c:0}, m={km:0,l:0,c:0};
+    if(fuelUsage.length){
+      for(const r of fuelUsage){
+        if(r.day===todayKey){ t.km+=r.km; t.l+=r.liters; t.c+=r.cost; }
+        if(r.day>=cutoff){ w.km+=r.km; w.l+=r.liters; w.c+=r.cost; }
+        if(r.day.startsWith(monthPrefix)){ m.km+=r.km; m.l+=r.liters; m.c+=r.cost; }
+      }
+    }else{
+      const tKm=(calDayKm[todayKey]||0)/1000;
+      let wKm=0; for(const [day,meters] of Object.entries(calDayKm)){ if(day>=cutoff) wKm+=meters/1000; }
+      const mKm=Object.values(calDayKm).reduce((a,b)=>a+b,0)/1000;
+      const conv=(km)=>({km,l:km*l100/100,c:km*l100/100*price});
+      t=conv(tKm); w=conv(wKm); m=conv(mKm);
+    }
+    const line=(label,x)=>x.km>0?`\n${label} ${nf1.format(x.km)} km • ${nf1.format(x.l)} L ≈ ₺${nf0.format(x.c)}`:"";
+    out+=line("Bugün",t)+line("Son 7 gün",w)+line("Bu ay",m);
+  }
+  info.innerText=out;
+  if(fuelPrices.fetchedAt){ src.textContent="Petrol Ofisi • "+(fuelPrices.cityLabel||"İstanbul Avrupa")+" • "+new Date(fuelPrices.fetchedAt).toLocaleString("tr-TR",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}); }
+}
+function applyVehicleFuelUI(){
+  const v=selVehicle();
+  fuelTypeSel=(v&&["benzin","dizel","lpg"].includes(v.fuelType))?v.fuelType:"benzin";
+  const inp=$("fuelInput"); if(inp) inp.value=(v&&v.fuelL100>0)?String(v.fuelL100).replace(".",","):"";
+  const plate=$("plateInput"); if(plate&&v) plate.value=v.name||v.deviceId;
+  markFuelTypeChips(); renderFuelInfo();
+}
+function toggleSection(headId, bodyId, gearId){
+  const head=$(headId), body=$(bodyId), gear=$(gearId); if(!head||!body) return;
+  head.addEventListener("click",()=>{
+    const open=body.style.display!=="none";
+    body.style.display=open?"none":"";
+    if(gear) gear.style.transform=open?"":"rotate(45deg)";
+  });
+}
+
 function renderCal(){
   const grid=$("calGrid"); if(!grid) return;
   const y=calCursor.getFullYear(), mo=calCursor.getMonth();
@@ -282,7 +391,7 @@ async function loadCalMonth(){
         if(pk===k) kmMap[k]=(kmMap[k]||0)+hav(pts[i-1][0],pts[i-1][1],pts[i][0],pts[i][1]);
       }
     }
-    calDataDays=set; calDayKm=kmMap; renderCal();
+    calDataDays=set; calDayKm=kmMap; renderCal(); syncFuelUsage();
   }catch(e){/* noktalar yoksa takvim yine tıklanabilir kalır */}
 }
 function showDayPop(){ const p=$("dayPop"); p.style.display="flex"; }
@@ -315,6 +424,24 @@ async function openDayPopup(dayKey){
     $("dayPopBody").innerHTML=`🚗 <b>${escapeHtml(plateOf(vehicles.find(v=>v.deviceId===selectedDeviceId)||{deviceId:selectedDeviceId}))}</b><br>📍 ${pts.length} nokta • 🛣 ${fmtDist(dist)}<br>🕐 ${t0} – ${t1}`;
   }catch(e){ $("dayPopBody").textContent=String(e.message||e); }
 }
+toggleSection("calHead","calBody","calGear");
+toggleSection("fuelHead","fuelBody","fuelGear");
+toggleSection("plateHead","plateBody","plateGear");
+document.querySelectorAll("#fuelTypeRow button[data-fuel]").forEach(b=>b.addEventListener("click",()=>{ fuelTypeSel=b.dataset.fuel; markFuelTypeChips(); renderFuelInfo(); }));
+$("fuelInput")?.addEventListener("input",renderFuelInfo);
+$("fuelSaveBtn")?.addEventListener("click",async()=>{
+  const code=getCode(); const l100=parseFloat(($("fuelInput").value||"").replace(",","."));
+  if(!code||!selectedDeviceId){ $("appErr").textContent="Önce giriş yapın ve araç seçin"; return; }
+  if(isNaN(l100)||l100<=0||l100>60){ $("appErr").textContent="100 km tüketimini girin (örn: 7,5)"; return; }
+  try{
+    await api("vehicle_fuel_set",{code,deviceid:selectedDeviceId,fueltype:effFuelType(),l100});
+    const v=selVehicle(); if(v){ v.fuelType=effFuelType(); v.fuelL100=l100; }
+    $("appErr").textContent="⛽ Yakıt kaydedildi";
+    $("fuelBody").style.display="none"; const g=$("fuelGear"); if(g) g.style.transform="";
+    syncFuelUsage();
+  }catch(e){ $("appErr").textContent=String(e.message||e); }
+});
+$("fuelRefreshBtn")?.addEventListener("click",()=>fetchFuelPrices(true));
 $("calPrev").addEventListener("click",()=>{ calCursor.setMonth(calCursor.getMonth()-1); loadCalMonth(); });
 $("calNext").addEventListener("click",()=>{ calCursor.setMonth(calCursor.getMonth()+1); loadCalMonth(); });
 $("routeBackBtn").addEventListener("click",()=>{
@@ -391,6 +518,7 @@ $("renameBtn").addEventListener("click",async()=>{
   try{
     await api("vehicle_rename",{code,deviceid:selectedDeviceId,name});
     $("appErr").textContent="Plaka kaydedildi: "+name;
+    $("plateBody").style.display="none"; const pg=$("plateGear"); if(pg) pg.style.transform="";
     await loadStatus();
   }catch(e){ $("appErr").textContent=String(e.message||e); }
 });
