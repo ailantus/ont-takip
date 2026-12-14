@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFF6E5">
+<title>ONT ARAÇ TAKİP</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#FFF6E5;color:#2B2B2B}
+  header{padding:14px 16px 8px;display:flex;align-items:center;gap:10px}
+  .logo{width:48px;height:48px;border-radius:14px;background:#FFD93D;border:2px solid #2B2B2B;display:flex;align-items:center;justify-content:center;font-size:24px;transform:rotate(-4deg)}
+  h1{font-size:22px;margin:0}
+  .sub{font-size:13px;color:#6B6257}
+  #map{height:52vh;min-height:340px;border-top:2px solid #2B2B2B;border-bottom:2px solid #2B2B2B}
+  .panel{margin:12px;padding:14px;background:#fff;border:2px solid #2B2B2B;border-radius:18px;box-shadow:4px 4px 0 #2b2b2b26}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .chip{padding:7px 12px;border-radius:999px;border:2px solid #2B2B2B;background:#fff;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit}
+  .chip.sel{background:#FFD93D}
+  .info{font-size:14px;line-height:1.55;color:#4a4438}
+  .info b{color:#2B2B2B}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+  .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 14px;border:2px solid #2B2B2B;border-radius:14px;background:#FFD93D;font-weight:700;font-size:14px;color:#2B2B2B;text-decoration:none;font-family:inherit;cursor:pointer}
+  .btn.green{background:#3ECF8E}.btn.blue{background:#4D96FF;color:#fff}.btn.white{background:#fff}.btn.red{background:#FF6B6B;color:#fff}
+  .err{color:#b3261e;font-size:13px;margin-top:8px;min-height:16px}
+  .caricon{background:#fff;border:2px solid #2B2B2B;border-radius:50%;width:38px;height:38px;display:flex;align-items:center;justify-content:center;font-size:20px}
+  label.flabel{display:block;font-size:11px;font-weight:700;letter-spacing:.06em;color:#8A7F6B;margin:10px 0 5px}
+  input,select{width:100%;height:44px;border:2px solid #2B2B2B;border-radius:12px;padding:0 12px;font-size:16px;background:#fff;font-family:inherit}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media(max-width:560px){.grid2{grid-template-columns:1fr}}
+  .leaflet-popup-content{font-family:inherit}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">🚗</div>
+  <div>
+    <h1>ONT ARAÇ TAKİP</h1>
+    <div class="sub">Arabanız nerede? 🚗</div>
+  </div>
+</header>
+
+<div id="map"></div>
+
+<div class="panel">
+  <label class="flabel" for="codeInput">ONT KODUNUZ</label>
+  <div style="display:flex;gap:8px;">
+    <input id="codeInput" type="text" placeholder="örn: ailantus1903" style="flex:1;text-transform:uppercase;">
+    <button class="btn" id="codeSaveBtn">Kaydet</button>
+  </div>
+  <div id="statusLine" class="info" style="margin-top:10px;">Kod girince araçlar yüklenir…</div>
+</div>
+
+<div class="panel">
+  <div class="chips" id="vehicleChips"></div>
+  <div class="info" id="vehicleInfo">Araç seçin…</div>
+  <div class="row">
+    <a class="btn green" id="dirBtn" target="_blank" rel="noopener" style="display:none;">🧭 Yol Tarifi</a>
+    <button class="btn white" id="gotoBtn">◎ Araca Git</button>
+    <button class="btn" id="todayBtn">📜 Bugün</button>
+    <button class="btn white" id="ydayBtn">Dün</button>
+    <button class="btn white" id="weekBtn">7 Gün</button>
+  </div>
+  <div class="row" style="margin-top:8px;">
+    <input id="plateInput" type="text" placeholder="Plaka (örn: 34BAS569)" style="flex:1;min-width:160px;height:40px;">
+    <button class="btn white" id="renameBtn">Plakayı Kaydet</button>
+    <button class="btn red" id="removeBtn">🗑 Aracı Kaldır</button>
+  </div>
+  <div class="err" id="appErr"></div>
+</div>
+
+<div class="panel">
+  <div style="font-weight:900;font-size:16px;">➕ iTrackSafe Aracı Ekle</div>
+  <div class="info" style="font-size:12px;">GPS51 hesabınızdaki başka bir aracı bu siteye ekler (InfinityFree ile senkron).</div>
+  <div class="grid2">
+    <div><label class="flabel" for="addUser">KULLANICI ADI</label><input id="addUser" type="text"></div>
+    <div><label class="flabel" for="addPass">PAROLA</label><input id="addPass" type="password"></div>
+    <div><label class="flabel" for="addDeviceId">CİHAZ ID</label><input id="addDeviceId" type="text" placeholder="örn: 6028277000"></div>
+    <div><label class="flabel" for="addPlate">PLAKA</label><input id="addPlate" type="text" placeholder="örn: 34BAS569"></div>
+  </div>
+  <div class="row"><button class="btn green" id="addBtn">➕ Aracı Ekle</button></div>
+  <div class="err" id="addErr"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const API="api/api.php";
+let map=null, marker=null, line=null, vehicles=[], selectedDeviceId=null, latestPos=null, myLoc=null;
+
+function normCode(s){ return (s||"").toLowerCase().replace(/[^a-z0-9]/g,""); }
+function getCode(){ return normCode($("codeInput").value); }
+function fmtDate(ms){
+  if(!ms) return "—";
+  return new Date(ms).toLocaleString("tr-TR");
+}
+function agoText(ms){
+  if(!ms) return "bilinmiyor";
+  const s=Math.max(0,Math.floor((Date.now()-ms)/1000));
+  if(s<60) return "şimdi";
+  if(s<3600) return Math.floor(s/60)+" dk önce";
+  if(s<86400) return Math.floor(s/3600)+" sa önce";
+  return Math.floor(s/86400)+" gün önce";
+}
+function fmtDist(m){
+  if(m==null||isNaN(m)) return "—";
+  return m<1000? Math.round(m)+" m" : (m/1000).toLocaleString("tr-TR",{maximumFractionDigits:2})+" km";
+}
+function hav(a,b,c,d){
+  const R=6371000, p1=a*Math.PI/180, p2=c*Math.PI/180;
+  const dp=(c-a)*Math.PI/180, dl=(d-b)*Math.PI/180;
+  const x=Math.sin(dp/2)**2+Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)**2;
+  return 2*R*Math.asin(Math.sqrt(x));
+}
+async function api(action, payload){
+  const res=await fetch(API+"?action="+action,{method:"POST",credentials:"include",headers:{"Content-Type":"application/json; charset=utf-8"},body:JSON.stringify(payload||{})});
+  const txt=await res.text();
+  if(txt.includes("slowAES")){ location.reload(); return null; }
+  let d=null; try{ d=JSON.parse(txt); }catch(e){}
+  if(!res.ok||!d||d.ok===false) throw new Error((d&&d.error)||("HTTP "+res.status));
+  return d;
+}
+function ensureMap(){
+  if(map) return;
+  map=L.map("map").setView([41.042,28.9178],15);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);
+}
+function carIcon(course){
+  return L.divIcon({className:"",html:`<div class="caricon" style="transform:rotate(${course||0}deg)">🚗</div>`,iconSize:[38,38],iconAnchor:[19,19]});
+}
+function plateOf(v){ return v.name? v.name : v.deviceId; }
+async function loadStatus(){
+  const code=getCode();
+  if(code.length<4){ $("statusLine").textContent="Geçerli bir kod girin"; return; }
+  localStorage.setItem("ont_track_code",code);
+  try{
+    const d=await api("gps51_status",{code});
+    vehicles=d.vehicles||[];
+    renderChips();
+    $("statusLine").textContent=vehicles.length? (vehicles.length+" araç bağlı") : "Bu kodla bağlı araç yok";
+    $("appErr").textContent="";
+    if(vehicles.length && !vehicles.some(v=>v.deviceId===selectedDeviceId)) selectedDeviceId=vehicles[0].deviceId;
+    await refreshLatest();
+  }catch(e){ $("statusLine").textContent=""; $("appErr").textContent=String(e.message||e); }
+}
+function renderChips(){
+  const box=$("vehicleChips"); box.innerHTML="";
+  vehicles.forEach(v=>{
+    const b=document.createElement("button");
+    b.className="chip"+(v.deviceId===selectedDeviceId?" sel":"");
+    b.textContent="🚗 "+plateOf(v);
+    b.onclick=()=>{ selectedDeviceId=v.deviceId; renderChips(); refreshLatest(); };
+    box.appendChild(b);
+  });
+}
+async function refreshLatest(){
+  const code=getCode();
+  if(!code||!selectedDeviceId) return;
+  try{
+    const d=await api("vehicle_get",{code,deviceid:selectedDeviceId});
+    if(!d.linked){ $("vehicleInfo").textContent="Araç bağlı değil"; return; }
+    latestPos=d;
+    const kmh=d.speed>300? d.speed/1000 : d.speed;
+    const dist=myLoc? " • "+fmtDist(hav(myLoc.lat,myLoc.lon,d.lat,d.lon))+" uzakta":"";
+    $("vehicleInfo").innerHTML=
+      `<b>🚗 ${escapeHtml(d.name||selectedDeviceId)}</b><br>`+
+      `${d.status? `<b>${escapeHtml(d.status)}</b> • `:""}${kmh? Math.round(kmh)+" km/sa • ":""}${agoText(d.gpsts||d.ts)}${dist}<br>`+
+      `${d.totalKm? "Toplam: "+fmtDist(d.totalKm*1000)+"<br>":""}`+
+      `${Number(d.lat).toFixed(6)}, ${Number(d.lon).toFixed(6)}`;
+    const dir=$("dirBtn");
+    if(d.lat&&d.lon){ dir.style.display=""; dir.href=`https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lon}`; }
+    if(d.lat&&d.lon){
+      ensureMap();
+      if(!marker){
+        marker=L.marker([d.lat,d.lon],{icon:carIcon(d.course)}).addTo(map);
+        map.setView([d.lat,d.lon],15);
+      }else{
+        marker.setLatLng([d.lat,d.lon]);
+        marker.setIcon(carIcon(d.course));
+      }
+      marker.bindPopup(`<b>${escapeHtml(d.name||"")}</b><br>${agoText(d.gpsts||d.ts)}`);
+    }
+    $("appErr").textContent="";
+  }catch(e){ $("appErr").textContent=String(e.message||e); }
+}
+async function showHistory(begin,end,label){
+  const code=getCode();
+  if(!code||!selectedDeviceId) return;
+  try{
+    ensureMap();
+    const d=await api("vehicle_history",{code,deviceid:selectedDeviceId,begin,end});
+    const pts=d.points||[];
+    if(line){ map.removeLayer(line); line=null; }
+    if(pts.length<2){ $("appErr").textContent=label+" için yeterli konum yok — kayıt devam ediyor"; return; }
+    const latlngs=pts.map(p=>[p[0],p[1]]);
+    line=L.polyline(latlngs,{color:"#FF6B6B",weight:5,opacity:0.9,dashArray:"8 10"}).addTo(map);
+    map.fitBounds(L.latLngBounds(latlngs),{padding:[30,30]});
+    $("appErr").textContent=label+": "+pts.length+" nokta ("+(d.source||"")+")";
+  }catch(e){ $("appErr").textContent=String(e.message||e); }
+}
+function dayRange(offsetDays){
+  const now=new Date();
+  const start=new Date(now.getFullYear(),now.getMonth(),now.getDate()+offsetDays);
+  const begin=start.getTime();
+  const end= offsetDays===0? Date.now() : start.getTime()+86400000;
+  return [begin,end];
+}
+function escapeHtml(s){
+  return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+$("codeSaveBtn").addEventListener("click",()=>{ loadStatus(); });
+$("codeInput").addEventListener("keydown",e=>{ if(e.key==="Enter") loadStatus(); });
+$("gotoBtn").addEventListener("click",()=>{ if(latestPos&&latestPos.lat&&map) map.setView([latestPos.lat,latestPos.lon],Math.max(map.getZoom(),16)); });
+$("todayBtn").addEventListener("click",()=>{ const [b,e]=dayRange(0); showHistory(b,e,"Bugünkü rota"); });
+$("ydayBtn").addEventListener("click",()=>{ const [b,e]=dayRange(-1); showHistory(b,e,"Dünkü rota"); });
+$("weekBtn").addEventListener("click",()=>showHistory(Date.now()-7*86400000,Date.now(),"Son 7 gün"));
+$("renameBtn").addEventListener("click",async()=>{
+  const code=getCode(), name=$("plateInput").value.trim();
+  if(!code||!selectedDeviceId||!name){ $("appErr").textContent="Önce araç seçin ve plaka yazın"; return; }
+  try{
+    await api("vehicle_rename",{code,deviceid:selectedDeviceId,name});
+    $("appErr").textContent="Plaka kaydedildi: "+name;
+    await loadStatus();
+  }catch(e){ $("appErr").textContent=String(e.message||e); }
+});
+$("removeBtn").addEventListener("click",async()=>{
+  const code=getCode();
+  if(!code||!selectedDeviceId) return;
+  if(!confirm("Bu araç kaldırılsın mı? ("+selectedDeviceId+")")) return;
+  try{
+    await api("vehicle_unlink",{code,deviceid:selectedDeviceId});
+    selectedDeviceId=null; latestPos=null;
+    if(marker){ map.removeLayer(marker); marker=null; }
+    if(line){ map.removeLayer(line); line=null; }
+    await loadStatus();
+  }catch(e){ $("appErr").textContent=String(e.message||e); }
+});
+$("addBtn").addEventListener("click",async()=>{
+  const code=getCode(), user=$("addUser").value.trim(), pass=$("addPass").value, dev=$("addDeviceId").value.trim(), plate=$("addPlate").value.trim();
+  $("addErr").textContent="";
+  if(code.length<4){ $("addErr").textContent="Önce yukarıdan ONT kodunuzu girip kaydedin"; return; }
+  if(!user||!pass||!dev){ $("addErr").textContent="Kullanıcı adı, parola ve cihaz ID gerekli"; return; }
+  try{
+    await api("gps51_set",{code,username:user,password:pass,deviceid:dev,name:plate});
+    $("addErr").textContent="";
+    selectedDeviceId=dev;
+    await loadStatus();
+  }catch(e){ $("addErr").textContent=String(e.message||e); }
+});
+const savedCode=localStorage.getItem("ont_track_code")||"";
+$("codeInput").value=savedCode;
+ensureMap();
+if(navigator.geolocation){
+  navigator.geolocation.watchPosition(p=>{ myLoc={lat:p.coords.latitude,lon:p.coords.longitude}; },()=>{},{enableHighAccuracy:true,maximumAge:10000});
+}
+if(savedCode) loadStatus();
+setInterval(()=>{ if(document.visibilityState==="visible"&&selectedDeviceId) refreshLatest(); },20000);
+</script>
+</body>
+</html>

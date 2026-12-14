@@ -874,7 +874,7 @@ fun MapScreen(
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text("🚗 Arabam", fontSize = 16.sp, fontWeight = FontWeight.Black, color = Ui.Ink)
+                        Text(vehicle.name, fontSize = 16.sp, fontWeight = FontWeight.Black, color = Ui.Ink)
                         if (vehicle.vehicleStatus.isNotBlank()) {
                             Text(vehicle.vehicleStatus, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
                         }

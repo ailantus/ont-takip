@@ -410,7 +410,7 @@ fun FriendsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("🚗 Arabam (GPS cihazı)", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                        Text("🚗 34BAS569 (GPS cihazı)", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
                         Text(
                             if (linked) "🟢 Bağlı: $linkedDevice — araç kendi sunucumuzdan takip ediliyor"
                             else "Araç bağlantısı yok",

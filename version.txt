@@ -1,2 +1,2 @@
-43
-ONT TAKİP 1.42 — iTrackSafe bağlantısı kaldırıldı, araç kendi sunucumuzdan
+44
+ONT TAKİP 1.43 — Çoklu araç desteği (InfinityFree senkron), plaka ile isim

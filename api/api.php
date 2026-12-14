@@ -163,8 +163,18 @@ function initSchema($pdo) {
         created_at BIGINT NOT NULL DEFAULT 0
     )");
     try { $pdo->exec("CREATE INDEX idx_vp_code_ts ON vehicle_points (code, gpsts)"); } catch (Exception $e) { /* zaten var */ }
-    foreach (["last_total_m REAL NOT NULL DEFAULT 0", "last_course INT NOT NULL DEFAULT 0", "last_moving INT NOT NULL DEFAULT 0", "last_park_ms BIGINT NOT NULL DEFAULT 0", "last_alarm VARCHAR(120) NOT NULL DEFAULT ''", "source VARCHAR(20) NOT NULL DEFAULT 'gps51'", "tr_url VARCHAR(255) NOT NULL DEFAULT ''", "tr_user VARCHAR(191) NOT NULL DEFAULT ''", "tr_pass_enc TEXT", "tr_token TEXT", "tr_token_at BIGINT NOT NULL DEFAULT 0", "tr_device_num BIGINT NOT NULL DEFAULT 0"] as $col) {
+    foreach (["last_total_m REAL NOT NULL DEFAULT 0", "last_course INT NOT NULL DEFAULT 0", "last_moving INT NOT NULL DEFAULT 0", "last_park_ms BIGINT NOT NULL DEFAULT 0", "last_alarm VARCHAR(120) NOT NULL DEFAULT ''", "source VARCHAR(20) NOT NULL DEFAULT 'gps51'", "tr_url VARCHAR(255) NOT NULL DEFAULT ''", "tr_user VARCHAR(191) NOT NULL DEFAULT ''", "tr_pass_enc TEXT", "tr_token TEXT", "tr_token_at BIGINT NOT NULL DEFAULT 0", "tr_device_num BIGINT NOT NULL DEFAULT 0", "vname VARCHAR(80) NOT NULL DEFAULT ''"] as $col) {
         try { $pdo->exec("ALTER TABLE gps51_links ADD COLUMN $col"); } catch (Exception $e) { /* zaten var */ }
+    }
+    // Çok araç: PK (code, device_id) olsun
+    if ($driver === 'mysql') {
+        try {
+            $chkPk = $pdo->query("SELECT GROUP_CONCAT(COLUMN_NAME) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'gps51_links' AND INDEX_NAME = 'PRIMARY'");
+            $pkCols = $chkPk ? (string)$chkPk->fetchColumn() : '';
+            if ($pkCols !== '' && strpos($pkCols, ',') === false) {
+                $pdo->exec("ALTER TABLE gps51_links DROP PRIMARY KEY, ADD PRIMARY KEY (code, device_id)");
+            }
+        } catch (Exception $e) { /* zaten bileşikse yoksay */ }
     }
     // Kalıcı kod kaydı: her kişisel kod buraya yazılır, cihaz silinse bile kaybolmaz
     $pdo->exec("CREATE TABLE IF NOT EXISTS codes (
@@ -186,7 +196,7 @@ function initSchema($pdo) {
             $ct2 = $chk2 ? $chk2->fetchColumn() : '';
             if ($ct2 && strpos($ct2, 'bigint') === false) $pdo->exec("ALTER TABLE messages MODIFY ts BIGINT NOT NULL DEFAULT 0");
             // Mevcut tabloları utf8mb4'e çevir (Türkçe karakterler bozulmasın)
-            foreach (['users', 'messages', 'codes', 'locations', 'tracks'] as $tbl) {
+            foreach (['users', 'messages', 'codes', 'locations', 'tracks', 'gps51_links', 'vehicle_points'] as $tbl) {
                 $ct3 = $pdo->query("SELECT TABLE_COLLATION FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '$tbl'");
                 $coll = $ct3 ? $ct3->fetchColumn() : '';
                 if ($coll && strpos($coll, 'utf8mb4') === false) {
@@ -706,6 +716,7 @@ try {
         if (strlen($code) < 4) err('Geçersiz kod');
         if ($user === '' || $pass === '') err('GPS51 kullanıcı adı ve şifresi gerekli');
         if ($deviceId === '') err('Cihaz ID gerekli (örn: 34BAS569)');
+        $vname = mb_substr(trim(strip_tags((string)($body['name'] ?? ''))), 0, 60);
         $login = gps51Login($user, $pass);
         if (!$login) err('GPS51 girişi başarısız — kullanıcı adı/şifreyi kontrol edin', 401);
         [$token, $serverid] = $login;
@@ -713,17 +724,18 @@ try {
         $enc = gps51Crypt($pass, true);
         $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
         if ($driver === 'mysql') {
-            $pdo->prepare('INSERT INTO gps51_links (code, username, pass_enc, device_id, token, serverid, token_at, source, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            $pdo->prepare('INSERT INTO gps51_links (code, username, pass_enc, device_id, token, serverid, token_at, source, vname, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON DUPLICATE KEY UPDATE username = VALUES(username), pass_enc = VALUES(pass_enc), device_id = VALUES(device_id),
-                token = VALUES(token), serverid = VALUES(serverid), token_at = VALUES(token_at), source = VALUES(source), updated_at = VALUES(updated_at)')
-                ->execute([$code, $user, $enc, $deviceId, $token, $serverid, $now, 'gps51', $now, $now]);
+                token = VALUES(token), serverid = VALUES(serverid), token_at = VALUES(token_at), source = VALUES(source), vname = IF(VALUES(vname) <> \'\', VALUES(vname), vname), updated_at = VALUES(updated_at)')
+                ->execute([$code, $user, $enc, $deviceId, $token, $serverid, $now, 'gps51', $vname, $now, $now]);
         } else {
-            $pdo->prepare('INSERT INTO gps51_links (code, username, pass_enc, device_id, token, serverid, token_at, source, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(code) DO UPDATE SET username = EXCLUDED.username, pass_enc = EXCLUDED.pass_enc, device_id = EXCLUDED.device_id,
-                token = EXCLUDED.token, serverid = EXCLUDED.serverid, token_at = EXCLUDED.token_at, source = EXCLUDED.source, updated_at = EXCLUDED.updated_at')
-                ->execute([$code, $user, $enc, $deviceId, $token, $serverid, $now, 'gps51', $now, $now]);
+            $pdo->prepare('INSERT INTO gps51_links (code, username, pass_enc, device_id, token, serverid, token_at, source, vname, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(code, device_id) DO UPDATE SET username = EXCLUDED.username, pass_enc = EXCLUDED.pass_enc, device_id = EXCLUDED.device_id,
+                token = EXCLUDED.token, serverid = EXCLUDED.serverid, token_at = EXCLUDED.token_at, source = EXCLUDED.source,
+                vname = CASE WHEN EXCLUDED.vname <> \'\' THEN EXCLUDED.vname ELSE gps51_links.vname END, updated_at = EXCLUDED.updated_at')
+                ->execute([$code, $user, $enc, $deviceId, $token, $serverid, $now, 'gps51', $vname, $now, $now]);
         }
         out(['ok' => true, 'deviceId' => $deviceId]);
     }
@@ -737,6 +749,7 @@ try {
         $uniqueId = substr(preg_replace('/[^a-zA-Z0-9\-]/', '', (string)($body['deviceid'] ?? '')), 0, 64);
         if (strlen($code) < 4) err('Geçersiz kod');
         if ($base === '' || $user === '' || $pass === '' || $uniqueId === '') err('Traccar adresi, kullanıcı adı, şifre ve cihaz ID gerekli');
+        $vname = mb_substr(trim(strip_tags((string)($body['name'] ?? ''))), 0, 60);
         $cookie = traccarLogin($base, $user, $pass);
         if (!$cookie) err('Traccar girişi başarısız — adres/kullanıcı adı/şifreyi kontrol edin', 401);
         [$devs, $cookie2, $code2] = traccarRequest($base . '/api/devices', 'GET', null, false, $cookie);
@@ -757,19 +770,20 @@ try {
         $enc = gps51Crypt($pass, true);
         $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
         if ($driver === 'mysql') {
-            $pdo->prepare('INSERT INTO gps51_links (code, username, pass_enc, device_id, token, serverid, token_at, source, tr_url, tr_user, tr_pass_enc, tr_token, tr_token_at, tr_device_num, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            $pdo->prepare('INSERT INTO gps51_links (code, username, pass_enc, device_id, token, serverid, token_at, source, tr_url, tr_user, tr_pass_enc, tr_token, tr_token_at, tr_device_num, vname, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON DUPLICATE KEY UPDATE username = VALUES(username), pass_enc = VALUES(pass_enc), device_id = VALUES(device_id), token = VALUES(token),
                 source = VALUES(source), tr_url = VALUES(tr_url), tr_user = VALUES(tr_user), tr_pass_enc = VALUES(tr_pass_enc), tr_token = VALUES(tr_token),
-                tr_token_at = VALUES(tr_token_at), tr_device_num = VALUES(tr_device_num), updated_at = VALUES(updated_at)')
-                ->execute([$code, $user, $enc, $uniqueId, $cookie, $now, 'traccar', $base, $user, $enc, $cookie, $now, $devNum, $now, $now]);
+                tr_token_at = VALUES(tr_token_at), tr_device_num = VALUES(tr_device_num), vname = IF(VALUES(vname) <> \'\', VALUES(vname), vname), updated_at = VALUES(updated_at)')
+                ->execute([$code, $user, $enc, $uniqueId, $cookie, $now, 'traccar', $base, $user, $enc, $cookie, $now, $devNum, $vname, $now, $now]);
         } else {
-            $pdo->prepare('INSERT INTO gps51_links (code, username, pass_enc, device_id, token, serverid, token_at, source, tr_url, tr_user, tr_pass_enc, tr_token, tr_token_at, tr_device_num, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(code) DO UPDATE SET username = EXCLUDED.username, pass_enc = EXCLUDED.pass_enc, device_id = EXCLUDED.device_id, token = EXCLUDED.token,
+            $pdo->prepare('INSERT INTO gps51_links (code, username, pass_enc, device_id, token, serverid, token_at, source, tr_url, tr_user, tr_pass_enc, tr_token, tr_token_at, tr_device_num, vname, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(code, device_id) DO UPDATE SET username = EXCLUDED.username, pass_enc = EXCLUDED.pass_enc, device_id = EXCLUDED.device_id, token = EXCLUDED.token,
                 source = EXCLUDED.source, tr_url = EXCLUDED.tr_url, tr_user = EXCLUDED.tr_user, tr_pass_enc = EXCLUDED.tr_pass_enc, tr_token = EXCLUDED.tr_token,
-                tr_token_at = EXCLUDED.tr_token_at, tr_device_num = EXCLUDED.tr_device_num, updated_at = EXCLUDED.updated_at')
-                ->execute([$code, $user, $enc, $uniqueId, $cookie, $now, 'traccar', $base, $user, $enc, $cookie, $now, $devNum, $now, $now]);
+                tr_token_at = EXCLUDED.tr_token_at, tr_device_num = EXCLUDED.tr_device_num,
+                vname = CASE WHEN EXCLUDED.vname <> \'\' THEN EXCLUDED.vname ELSE gps51_links.vname END, updated_at = EXCLUDED.updated_at')
+                ->execute([$code, $user, $enc, $uniqueId, $cookie, $now, 'traccar', $base, $user, $enc, $cookie, $now, $devNum, $vname, $now, $now]);
         }
         out(['ok' => true, 'deviceId' => $uniqueId, 'deviceNum' => $devNum]);
     }
@@ -777,11 +791,36 @@ try {
     if ($action === 'gps51_status') {
         $code = normalizeCode($_GET['code'] ?? ($body['code'] ?? ''));
         if (strlen($code) < 4) err('Geçersiz kod');
-        $st = $pdo->prepare('SELECT device_id, source, updated_at FROM gps51_links WHERE code = ? LIMIT 1');
+        $st = $pdo->prepare('SELECT device_id, source, vname, updated_at FROM gps51_links WHERE code = ? ORDER BY created_at ASC');
         $st->execute([$code]);
-        $r = $st->fetch();
-        if (!$r) out(['ok' => true, 'linked' => false]);
-        out(['ok' => true, 'linked' => true, 'deviceId' => $r['device_id'], 'source' => $r['source'] ?? 'gps51']);
+        $vehicles = [];
+        foreach ($st->fetchAll() as $r) {
+            $vehicles[] = ['deviceId' => $r['device_id'], 'source' => $r['source'] ?? 'gps51', 'name' => trim((string)($r['vname'] ?? ''))];
+        }
+        if (!$vehicles) out(['ok' => true, 'linked' => false, 'vehicles' => []]);
+        out(['ok' => true, 'linked' => true, 'deviceId' => $vehicles[0]['deviceId'], 'source' => $vehicles[0]['source'], 'vehicles' => $vehicles]);
+    }
+
+    if ($action === 'vehicle_rename') {
+        $code = normalizeCode($body['code'] ?? '');
+        $deviceId = substr(preg_replace('/[^a-zA-Z0-9\-]/', '', (string)($body['deviceid'] ?? '')), 0, 64);
+        $vname = mb_substr(trim(strip_tags((string)($body['name'] ?? ''))), 0, 60);
+        if (strlen($code) < 4 || $deviceId === '') err('Geçersiz istek');
+        $pdo->prepare('UPDATE gps51_links SET vname = ?, updated_at = ? WHERE code = ? AND device_id = ?')
+            ->execute([$vname, time() * 1000, $code, $deviceId]);
+        out(['ok' => true, 'deviceId' => $deviceId, 'name' => $vname]);
+    }
+
+    if ($action === 'vehicle_unlink') {
+        $code = normalizeCode($body['code'] ?? '');
+        $deviceId = substr(preg_replace('/[^a-zA-Z0-9\-]/', '', (string)($body['deviceid'] ?? '')), 0, 64);
+        if (strlen($code) < 4) err('Geçersiz kod');
+        if ($deviceId !== '') {
+            $pdo->prepare('DELETE FROM gps51_links WHERE code = ? AND device_id = ?')->execute([$code, $deviceId]);
+        } else {
+            $pdo->prepare('DELETE FROM gps51_links WHERE code = ?')->execute([$code]);
+        }
+        out(['ok' => true]);
     }
 
     if ($action === 'gps51_unlink') {
@@ -793,9 +832,15 @@ try {
 
     if ($action === 'vehicle_get') {
         $code = normalizeCode($_GET['code'] ?? ($body['code'] ?? ''));
+        $deviceIdParam = substr(preg_replace('/[^a-zA-Z0-9\-]/', '', (string)($_GET['deviceid'] ?? ($body['deviceid'] ?? ''))), 0, 64);
         if (strlen($code) < 4) err('Geçersiz kod');
-        $st = $pdo->prepare('SELECT * FROM gps51_links WHERE code = ? LIMIT 1');
-        $st->execute([$code]);
+        if ($deviceIdParam !== '') {
+            $st = $pdo->prepare('SELECT * FROM gps51_links WHERE code = ? AND device_id = ? LIMIT 1');
+            $st->execute([$code, $deviceIdParam]);
+        } else {
+            $st = $pdo->prepare('SELECT * FROM gps51_links WHERE code = ? LIMIT 1');
+            $st->execute([$code]);
+        }
         $link = $st->fetch();
         if (!$link) out(['ok' => true, 'linked' => false]);
         $now = time() * 1000;
@@ -903,9 +948,11 @@ try {
                 } catch (Exception $e) { /* geçmiş kaydı opsiyonel */ }
             }
         }
+        $vnameTrim = trim((string)($link['vname'] ?? ''));
+        $dispName = $vnameTrim !== '' ? '🚗 ' . $vnameTrim : '🚗 ' . $link['device_id'];
         out([
             'ok' => true, 'linked' => true, 'deviceId' => $link['device_id'],
-            'name' => '🚗 Arabam',
+            'name' => $dispName,
             'lat' => (float)$link['last_lat'], 'lon' => (float)$link['last_lon'],
             'acc' => isset($link['acc']) ? $link['acc'] : -1,
             'speed' => (float)$link['last_speed'],
@@ -922,18 +969,73 @@ try {
 
     if ($action === 'vehicle_history') {
         $code = normalizeCode($_GET['code'] ?? ($body['code'] ?? ''));
+        $deviceIdParam = substr(preg_replace('/[^a-zA-Z0-9\-]/', '', (string)($_GET['deviceid'] ?? ($body['deviceid'] ?? ''))), 0, 64);
         $hours = (int)($_GET['hours'] ?? ($body['hours'] ?? 24));
         if ($hours < 1) $hours = 1;
         if ($hours > 168) $hours = 168;
         if (strlen($code) < 4) err('Geçersiz kod');
         $now = time() * 1000;
         $begin = $now - $hours * 3600 * 1000;
+        $end = $now;
+        $pBegin = (int)($_GET['begin'] ?? ($body['begin'] ?? 0));
+        $pEnd = (int)($_GET['end'] ?? ($body['end'] ?? 0));
+        if ($pBegin > 0 && $pEnd > $pBegin) { $begin = $pBegin; $end = $pEnd; }
         $points = [];
         $source = 'ont';
+        // 1a) Traccar kaynağı: kalıcı arşiv Traccar veritabanında (günlük geçmiş buradan)
+        try {
+            if ($deviceIdParam !== '') {
+                $stx = $pdo->prepare('SELECT * FROM gps51_links WHERE code = ? AND device_id = ? LIMIT 1');
+                $stx->execute([$code, $deviceIdParam]);
+            } else {
+                $stx = $pdo->prepare('SELECT * FROM gps51_links WHERE code = ? LIMIT 1');
+                $stx->execute([$code]);
+            }
+            $linkx = $stx->fetch();
+            if ($linkx && (($linkx['source'] ?? 'gps51') === 'traccar')) {
+                $tbase = rtrim((string)($linkx['tr_url'] ?? ''), '/');
+                $tcookie = (string)($linkx['tr_token'] ?? '');
+                $devNum = (int)($linkx['tr_device_num'] ?? 0);
+                if ($tcookie === '' || (int)($linkx['tr_token_at'] ?? 0) < $now - 12 * 3600 * 1000) {
+                    $fresh = traccarLogin($tbase, (string)$linkx['tr_user'], gps51Crypt((string)$linkx['tr_pass_enc'], false));
+                    if ($fresh) $tcookie = $fresh;
+                }
+                $fetchTrHist = function ($ck) use ($tbase, $devNum, $begin, $end) {
+                    if ($tbase === '' || $devNum <= 0) return null;
+                    $from = gmdate('Y-m-d\TH:i:s\Z', (int)(($begin - 12 * 3600 * 1000) / 1000));
+                    $to = gmdate('Y-m-d\TH:i:s\Z', (int)(($end + 86400 * 1000) / 1000));
+                    [$arr, $ck2, $cd] = traccarRequest($tbase . '/api/positions?deviceId=' . $devNum . '&from=' . urlencode($from) . '&to=' . urlencode($to), 'GET', null, false, $ck);
+                    if (!is_array($arr)) return null;
+                    $pts = [];
+                    foreach ($arr as $pos) {
+                        if (!is_array($pos) || !isset($pos['latitude'], $pos['longitude'])) continue;
+                        $ts = isset($pos['deviceTime']) ? (int)(strtotime((string)$pos['deviceTime']) * 1000) : 0;
+                        if ($ts > 0 && ($ts < $begin || $ts > $end)) continue;
+                        $pts[] = [(float)$pos['latitude'], (float)$pos['longitude'], $ts, (float)($pos['speed'] ?? 0) * 1852];
+                    }
+                    usort($pts, function ($a, $b) { return $a[2] <=> $b[2]; });
+                    return $pts;
+                };
+                $trPts = $tcookie !== '' ? $fetchTrHist($tcookie) : null;
+                if (!$trPts) {
+                    $fresh = traccarLogin($tbase, (string)$linkx['tr_user'], gps51Crypt((string)$linkx['tr_pass_enc'], false));
+                    if ($fresh) { $tcookie = $fresh; $trPts = $fetchTrHist($tcookie); }
+                }
+                if ($trPts && count($trPts) >= 1) {
+                    try { $pdo->prepare('UPDATE gps51_links SET tr_token = ?, tr_token_at = ? WHERE code = ?')->execute([$tcookie, $now, $code]); } catch (Exception $e) { /* yok say */ }
+                    out(['ok' => true, 'points' => $trPts, 'source' => 'traccar', 'begin' => $begin, 'end' => $end]);
+                }
+            }
+        } catch (Exception $e) { /* Traccar yoksa aşağıdaki kaynaklar denenir */ }
         // 1) GPS51 gerçek geçmişi (iTrackSafe ile aynı kaynak): tarihleri yazı biçiminde ister
         try {
-            $st = $pdo->prepare('SELECT * FROM gps51_links WHERE code = ? LIMIT 1');
-            $st->execute([$code]);
+            if ($deviceIdParam !== '') {
+                $st = $pdo->prepare('SELECT * FROM gps51_links WHERE code = ? AND device_id = ? LIMIT 1');
+                $st->execute([$code, $deviceIdParam]);
+            } else {
+                $st = $pdo->prepare('SELECT * FROM gps51_links WHERE code = ? LIMIT 1');
+                $st->execute([$code]);
+            }
             $link = $st->fetch();
             if ($link) {
                 $login = gps51Login((string)$link['username'], gps51Crypt((string)$link['pass_enc'], false));
@@ -965,8 +1067,13 @@ try {
         // 2) ONT'nin kendi kaydettiği araç noktaları
         if (count($points) < 2) {
             try {
-                $st = $pdo->prepare('SELECT lat, lon, gpsts, speed FROM vehicle_points WHERE code = ? AND gpsts >= ? ORDER BY gpsts ASC LIMIT 5000');
-                $st->execute([$code, $begin]);
+                if ($deviceIdParam !== '') {
+                    $st = $pdo->prepare('SELECT lat, lon, gpsts, speed FROM vehicle_points WHERE code = ? AND device_id = ? AND gpsts >= ? AND gpsts <= ? ORDER BY gpsts ASC LIMIT 5000');
+                    $st->execute([$code, $deviceIdParam, $begin, $end]);
+                } else {
+                    $st = $pdo->prepare('SELECT lat, lon, gpsts, speed FROM vehicle_points WHERE code = ? AND gpsts >= ? AND gpsts <= ? ORDER BY gpsts ASC LIMIT 5000');
+                    $st->execute([$code, $begin, $end]);
+                }
                 $dbPts = [];
                 foreach ($st->fetchAll() as $r) {
                     $dbPts[] = [(float)$r['lat'], (float)$r['lon'], (int)$r['gpsts'], (float)$r['speed']];
@@ -974,7 +1081,7 @@ try {
                 if (count($dbPts) > count($points)) $points = $dbPts;
             } catch (Exception $e) { /* tablo yoksa boş dön */ }
         }
-        out(['ok' => true, 'points' => $points, 'source' => $source, 'begin' => $begin, 'end' => $now]);
+        out(['ok' => true, 'points' => $points, 'source' => $source, 'begin' => $begin, 'end' => $end]);
     }
 
     // Buradan sonrası oturum gerekli

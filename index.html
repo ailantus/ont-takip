@@ -267,7 +267,7 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
         <div class="map-chip" id="statusChip">○ Hazır</div>
         <div class="map-chip" id="vehicleChip" style="top:58px;display:none;cursor:pointer;background:#fff3b0;">🚗 ▼</div>
         <div id="vehicleInfoCard" style="display:none;position:absolute;top:102px;left:12px;z-index:600;width:250px;max-width:78vw;background:#fff;border:2px solid var(--ink);border-radius:16px;box-shadow:3px 3px 0 #2b2b2b26;padding:12px;">
-          <div style="font-size:16px;font-weight:900;">🚗 Arabam</div>
+          <div style="font-size:16px;font-weight:900;">🚗 34BAS569</div>
           <div id="vehicleInfoBody" style="font-size:12px;color:var(--gray);margin-top:4px;line-height:1.5;"></div>
           <div class="btn-row" style="margin-top:8px;">
             <a class="btn green small" id="vehicleDirBtn" target="_blank" rel="noopener" style="text-decoration:none;">🧭 Yol Tarifi</a>
@@ -346,7 +346,7 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
       </div>
 
       <div class="card">
-        <div style="font-size:16px;font-weight:700;">🚗 Arabam (GPS cihazı)</div>
+        <div style="font-size:16px;font-weight:700;">🚗 34BAS569 (GPS cihazı)</div>
         <div id="gps51Status" style="font-size:13px;color:var(--gray);margin:4px 0 10px;">Araç bağlantısı yok</div>
         <div class="btn-row" style="margin-top:10px;">
           <button class="btn small" id="gps51UnlinkBtn" style="display:none;">Bağlantıyı Kes</button>
@@ -1399,12 +1399,22 @@ const Friends={
     // Araç GPS'i bağlıysa konumunu çek
     if(vehicleLinked&&myCode){
       try{
-        const res=await fetch(Api.base+"?action=vehicle_get&code="+encodeURIComponent(myCode),{credentials:"include"});
-        const txt=await res.text();
-        if(txt.includes("slowAES")){ challengeReload(); }
+        const sres=await fetch(Api.base+"?action=gps51_status&code="+encodeURIComponent(myCode),{credentials:"include"});
+        const stxt=await sres.text();
+        if(stxt.includes("slowAES")){ challengeReload(); }
         else{
-          const d=JSON.parse(txt);
-          if(d&&d.ok&&d.linked) this.handleVehicle(d);
+          const sd=JSON.parse(stxt);
+          const vids=(sd.vehicles||[]).map(v=>v.deviceId).filter(Boolean);
+          if(!vids.length&&vehicleDevice) vids.push(vehicleDevice);
+          for(const vid of vids){
+            try{
+              const res=await fetch(Api.base+"?action=vehicle_get&code="+encodeURIComponent(myCode)+"&deviceid="+encodeURIComponent(vid),{credentials:"include"});
+              const txt=await res.text();
+              if(txt.includes("slowAES")){ challengeReload(); break; }
+              const d=JSON.parse(txt);
+              if(d&&d.ok&&d.linked) this.handleVehicle(d);
+            }catch(e){}
+          }
         }
       }catch(e){}
     }
@@ -1414,7 +1424,7 @@ const Friends={
     const lat=Number(row.lat), lon=Number(row.lon);
     if(!lat&&!lon) return;
     const vid="vehicle-"+(row.deviceId||vehicleDevice||"");
-    knownFriends[vid]={id:vid,name:row.name||"🚗 Arabam",lat:lat,lon:lon,acc:(row.acc!=null?Number(row.acc):-1),tsMs:row.gpsts||row.ts||Date.now(),receivedMs:Date.now(),code:"vehicle",stepsToday:0,stepsWeek:0,stepsMonth:0,vstat:row.status||"",vtotkm:Number(row.totalKm||0),moving:!!row.moving,vspeed:Number(row.speed||0)};
+    knownFriends[vid]={id:vid,name:row.name||"🚗 34BAS569",lat:lat,lon:lon,acc:(row.acc!=null?Number(row.acc):-1),tsMs:row.gpsts||row.ts||Date.now(),receivedMs:Date.now(),code:"vehicle",stepsToday:0,stepsWeek:0,stepsMonth:0,vstat:row.status||"",vtotkm:Number(row.totalKm||0),moving:!!row.moving,vspeed:Number(row.speed||0)};
     this.saveKnown();
     renderFriendPins(); renderFriendsList(); updateChip();
   },

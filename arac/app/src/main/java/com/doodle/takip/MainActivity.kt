@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -46,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -146,6 +148,19 @@ fun openDirections(context: Context, lat: Double, lon: Double) {
     }
 }
 
+/** Cihaz SIM'ine SMS komutu gönderme ekranını açar (gönderme kullanıcı onayıyle). */
+fun openSmsComposer(context: Context, number: String, body: String) {
+    try {
+        val intent = Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:$number")).apply {
+            putExtra("sms_body", body)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    } catch (_: Exception) {
+        Toast.makeText(context, "Mesaj uygulaması açılamadı", Toast.LENGTH_LONG).show()
+    }
+}
+
 @Composable
 fun SketchCard(
     modifier: Modifier = Modifier,
@@ -173,15 +188,44 @@ fun lastSeenText(receivedMs: Long): String {
     }
 }
 
+data class VehicleEntry(
+    val code: String,
+    val deviceId: String,
+    val label: String,
+    val sim: String
+)
+
 @Composable
 fun VehicleApp() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("ont_arac", Context.MODE_PRIVATE) }
-    var code by remember { mutableStateOf(prefs.getString("ont_code", "") ?: "") }
-    var codeInput by remember { mutableStateOf(code.uppercase()) }
-    var editingCode by remember { mutableStateOf(code.isEmpty()) }
-    var vehicle by remember { mutableStateOf<Friend?>(null) }
-    var statusText by remember { mutableStateOf(if (code.isEmpty()) "ONT kodunuzu girin" else "Bağlanılıyor…") }
+
+    fun loadVehicles(): List<VehicleEntry> {
+        val raw = prefs.getString("vehicles_json", "") ?: ""
+        val out = mutableListOf<VehicleEntry>()
+        try {
+            val arr = org.json.JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val c = o.optString("code", "")
+                val d = o.optString("deviceId", "")
+                if (c.isNotEmpty() && d.isNotEmpty()) {
+                    out.add(VehicleEntry(c, d, o.optString("label", d), o.optString("sim", "")))
+                }
+            }
+        } catch (_: Exception) {}
+        if (out.isEmpty()) {
+            val oldCode = prefs.getString("ont_code", "") ?: ""
+            if (oldCode.isNotEmpty()) {
+                out.add(VehicleEntry(oldCode, "6028277000", "34BAS569", prefs.getString("device_sim", "+905320540665") ?: "+905320540665"))
+            }
+        }
+        return out
+    }
+
+    var vehicles by remember { mutableStateOf(loadVehicles()) }
+    var selectedKey by remember { mutableStateOf(prefs.getString("sel_vehicle", "") ?: "") }
+    var vehicleMap by remember { mutableStateOf<Map<String, Friend>>(emptyMap()) }
     var phoneLoc by remember { mutableStateOf<TrackPoint?>(null) }
     var historyPoints by remember { mutableStateOf<List<TrackPoint>>(emptyList()) }
     var historyId by remember { mutableStateOf<String?>(null) }
@@ -190,7 +234,43 @@ fun VehicleApp() {
     var zoomDelta by remember { mutableIntStateOf(0) }
     var centeredOnce by remember { mutableStateOf(false) }
     var hasPermission by remember { mutableStateOf(hasLocationPermission(context)) }
+    var openCard by remember { mutableStateOf(false) }
+    var openSms by remember { mutableStateOf(false) }
+    var openAdd by remember { mutableStateOf(false) }
+    var smsNumber by remember { mutableStateOf("+905320540665") }
+    var plateInput by remember { mutableStateOf("") }
+    var addCode by remember { mutableStateOf("") }
+    var addDeviceId by remember { mutableStateOf("") }
+    var addPlate by remember { mutableStateOf("") }
+    var addSim by remember { mutableStateOf("") }
+    var addUser by remember { mutableStateOf("") }
+    var addPass by remember { mutableStateOf("") }
+    var addTraccar by remember { mutableStateOf(false) }
+    var addUrl by remember { mutableStateOf("https://82.70.251.87") }
     val scope = rememberCoroutineScope()
+
+    fun keyOf(e: VehicleEntry) = e.code + "|" + e.deviceId
+    fun saveVehicles(list: List<VehicleEntry>, sel: String = selectedKey) {
+        val arr = org.json.JSONArray()
+        for (e in list) {
+            arr.put(JSONObject().apply {
+                put("code", e.code); put("deviceId", e.deviceId); put("label", e.label); put("sim", e.sim)
+            })
+        }
+        prefs.edit().putString("vehicles_json", arr.toString()).putString("sel_vehicle", sel).apply()
+        vehicles = list
+        selectedKey = sel
+    }
+    val selected: VehicleEntry? = vehicles.firstOrNull { keyOf(it) == selectedKey } ?: vehicles.firstOrNull()
+    val selectedFriend: Friend? = selected?.let { vehicleMap[keyOf(it)] }
+
+    LaunchedEffect(selected?.let { keyOf(it) }) {
+        centeredOnce = false
+        historyPoints = emptyList()
+        historyId = null
+        smsNumber = selected?.sim?.ifBlank { "+905320540665" } ?: "+905320540665"
+        plateInput = selected?.label ?: ""
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -230,54 +310,101 @@ fun VehicleApp() {
         }
     }
 
-    LaunchedEffect(code) {
-        if (code.isEmpty()) return@LaunchedEffect
+    suspend fun fetchVehicle(entry: VehicleEntry): Friend? {
+        return try {
+            val resp = AccountSync.dbGet("vehicle_get", "code=${entry.code}&deviceid=${entry.deviceId}")
+            if (!resp.optBoolean("linked", false)) return null
+            val lat = resp.optDouble("lat", 0.0)
+            val lon = resp.optDouble("lon", 0.0)
+            if (lat == 0.0 && lon == 0.0) return null
+            val rawSpeed = resp.optDouble("speed", 0.0)
+            val kmh = if (rawSpeed > 300) rawSpeed / 1000.0 else rawSpeed
+            val gpsts = resp.optLong("gpsts", 0L)
+            Friend(
+                id = "vehicle-${resp.optString("deviceId", entry.deviceId)}",
+                name = resp.optString("name", "🚗 " + entry.label.ifBlank { entry.deviceId }),
+                lat = lat, lon = lon,
+                accuracyM = resp.optDouble("acc", -1.0).toFloat(),
+                tsMs = if (gpsts > 0) gpsts else System.currentTimeMillis(),
+                receivedMs = System.currentTimeMillis(),
+                code = "vehicle",
+                vehicleStatus = resp.optString("status", ""),
+                vehicleTotalKm = resp.optDouble("totalKm", 0.0),
+                vehicleMoving = resp.optBoolean("moving", false),
+                vehicleSpeedKmh = kmh
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    LaunchedEffect(vehicles) {
+        if (vehicles.isEmpty()) return@LaunchedEffect
         while (true) {
-            try {
-                val resp = AccountSync.dbGet("vehicle_get", "code=$code")
-                if (resp.optBoolean("linked", false)) {
-                    val lat = resp.optDouble("lat", 0.0)
-                    val lon = resp.optDouble("lon", 0.0)
-                    if (lat != 0.0 || lon != 0.0) {
-                        val rawSpeed = resp.optDouble("speed", 0.0)
-                        val kmh = if (rawSpeed > 300) rawSpeed / 1000.0 else rawSpeed
-                        val gpsts = resp.optLong("gpsts", 0L)
-                        val devId = resp.optString("deviceId", code)
-                        vehicle = Friend(
-                            id = "vehicle-$devId",
-                            name = resp.optString("name", "🚗 Arabam"),
-                            lat = lat, lon = lon,
-                            accuracyM = resp.optDouble("acc", -1.0).toFloat(),
-                            tsMs = if (gpsts > 0) gpsts else System.currentTimeMillis(),
-                            receivedMs = System.currentTimeMillis(),
-                            code = "vehicle",
-                            vehicleStatus = resp.optString("status", ""),
-                            vehicleTotalKm = resp.optDouble("totalKm", 0.0),
-                            vehicleMoving = resp.optBoolean("moving", false),
-                            vehicleSpeedKmh = kmh
-                        )
-                        statusText = ""
-                        if (!centeredOnce) {
-                            centeredOnce = true
-                            focusPoint = TrackPoint(lat, lon, System.currentTimeMillis(), -1f, -1f)
-                            focusTick++
-                        }
-                    } else {
-                        statusText = "Araç konumu bekleniyor…"
+            val snapshotList = vehicles
+            for (entry in snapshotList) {
+                val f = fetchVehicle(entry)
+                if (f != null) {
+                    vehicleMap = vehicleMap + (keyOf(entry) to f)
+                    if (!centeredOnce && selected != null && keyOf(entry) == keyOf(selected)) {
+                        centeredOnce = true
+                        focusPoint = TrackPoint(f.lat, f.lon, f.tsMs, f.accuracyM)
+                        focusTick++
                     }
-                } else {
-                    vehicle = null
-                    statusText = "Bu kodla bağlı araç bulunamadı"
                 }
-            } catch (e: Exception) {
-                statusText = "Sunucuya ulaşılamadı, tekrar deneniyor…"
             }
             delay(15_000)
         }
     }
 
+    LaunchedEffect(Unit) {
+        val codes = (vehicles.map { it.code } + listOfNotNull(prefs.getString("ont_code", null))).distinct()
+        for (c in codes) {
+            try {
+                val resp = AccountSync.dbGet("gps51_status", "code=$c")
+                val arr = resp.optJSONArray("vehicles") ?: continue
+                var merged = vehicles
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val devId = o.optString("deviceId", "")
+                    if (devId.isEmpty()) continue
+                    if (merged.none { it.code == c && it.deviceId == devId }) {
+                        val nm = o.optString("name", "")
+                        merged = merged + VehicleEntry(c, devId, nm.ifBlank { devId }, if (devId == "6028277000") "+905320540665" else "")
+                    }
+                }
+                if (merged.size != vehicles.size) saveVehicles(merged, selectedKey.ifBlank { merged.firstOrNull()?.let { keyOf(it) } ?: "" })
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun fetchHistory(entry: VehicleEntry, begin: Long, end: Long) {
+        Toast.makeText(context, "📜 Araç geçmişi yükleniyor…", Toast.LENGTH_SHORT).show()
+        scope.launch {
+            try {
+                val resp = AccountSync.dbGet("vehicle_history", "code=${entry.code}&deviceid=${entry.deviceId}&begin=$begin&end=$end")
+                val arr = resp.optJSONArray("points")
+                val pts = mutableListOf<TrackPoint>()
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val a = arr.optJSONArray(i) ?: continue
+                        pts.add(TrackPoint(a.optDouble(0, 0.0), a.optDouble(1, 0.0), a.optLong(2, 0L), a.optDouble(3, -1.0).toFloat(), -1f))
+                    }
+                }
+                if (pts.size < 2) {
+                    Toast.makeText(context, "Bu aralıkta yeterli araç geçmişi yok — kayıt devam ediyor", Toast.LENGTH_LONG).show()
+                } else {
+                    historyPoints = pts
+                    historyId = "vh-${System.currentTimeMillis()}"
+                }
+            } catch (_: Exception) {
+                Toast.makeText(context, "Araç geçmişi alınamadı", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     fun focusVehicle() {
-        val v = vehicle ?: return
+        val v = selectedFriend ?: return
         focusPoint = TrackPoint(v.lat, v.lon, v.tsMs, v.accuracyM)
         focusTick++
     }
@@ -297,15 +424,45 @@ fun VehicleApp() {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("ONT ARAÇ", fontSize = 23.sp, fontWeight = FontWeight.Black, color = Ui.Ink, fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif)
-                Text("Arabam nerede? 🚗", fontSize = 13.sp, color = Color(0xFF6B6257))
+                Text("Arabanız nerede? 🚗", fontSize = 13.sp, color = Color(0xFF6B6257))
             }
-            val v = vehicle
+            val v = selectedFriend
             if (v != null) {
                 StatusChip(
                     if (v.vehicleMoving) "🟢 Hareket" else "⚪ Parkta",
                     if (v.vehicleMoving) Ui.Green else Color.White, Ui.Ink
                 )
             }
+        }
+
+        if (vehicles.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                for (e in vehicles) {
+                    val sel = selected != null && keyOf(e) == keyOf(selected)
+                    Box(
+                        modifier = Modifier
+                            .shadow(2.dp, RoundedCornerShape(50))
+                            .clip(RoundedCornerShape(50))
+                            .background(if (sel) Ui.Yellow else Color.White, RoundedCornerShape(50))
+                            .border(2.dp, Ui.Ink, RoundedCornerShape(50))
+                            .clickable {
+                                selectedKey = keyOf(e)
+                                prefs.edit().putString("sel_vehicle", selectedKey).apply()
+                                centeredOnce = false
+                                historyPoints = emptyList(); historyId = null
+                                val f = vehicleMap[keyOf(e)]
+                                if (f != null) { focusPoint = TrackPoint(f.lat, f.lon, f.tsMs, f.accuracyM); focusTick++; centeredOnce = true }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                        Text("🚗 " + e.label.ifBlank { e.deviceId }, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ui.Ink, maxLines = 1)
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -318,7 +475,7 @@ fun VehicleApp() {
                 fitTrackId = historyId,
                 centerRequest = 0,
                 zoomDelta = zoomDelta,
-                friends = listOfNotNull(vehicle),
+                friends = vehicleMap.values.toList(),
                 focusPoint = focusPoint,
                 focusTick = focusTick
             )
@@ -331,47 +488,32 @@ fun VehicleApp() {
                 RoundIconButton("＋", "Yakınlaştır") { zoomDelta++ }
                 RoundIconButton("－", "Uzaklaştır") { zoomDelta-- }
             }
-            if (statusText.isNotEmpty()) {
+            if (vehicles.isEmpty()) {
                 Box(modifier = Modifier.align(Alignment.TopStart).padding(12.dp)) {
-                    StatusChip(statusText, Ui.SoftYellow, Ui.Ink)
+                    StatusChip("Önce araç ekleyin", Ui.SoftYellow, Ui.Ink)
                 }
             }
         }
 
         SketchCard {
-            val v = vehicle
-            if (editingCode) {
-                Text("ONT kodunuz", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
-                Spacer(Modifier.height(6.dp))
-                OutlinedTextField(
-                    value = codeInput,
-                    onValueChange = { codeInput = it.take(32) },
-                    label = { Text("Kod (örn: ailantus1903)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                SketchButton("Kaydet", Ui.Green, modifier = Modifier.fillMaxWidth(), fontSize = 15, heightDp = 44) {
-                    val nc = codeInput.trim().lowercase()
-                    if (nc.length < 4) {
-                        Toast.makeText(context, "Geçerli bir kod girin", Toast.LENGTH_SHORT).show()
-                    } else {
-                        prefs.edit().putString("ont_code", nc).apply()
-                        code = nc
-                        vehicle = null
-                        centeredOnce = false
-                        historyPoints = emptyList()
-                        historyId = null
-                        editingCode = false
-                        statusText = "Bağlanılıyor…"
+            val v = selectedFriend
+            val entry = selected
+            if (entry == null) {
+                Text("🚗 Henüz araç yok", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                Text("Aşağıdan araç ekleyin; liste bu telefonda ve InfinityFree'de senkron kalır.", fontSize = 12.sp, color = Color(0xFF6B6257))
+            } else if (v == null) {
+                Text("🚗 " + entry.label.ifBlank { entry.deviceId }, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                Text("Konum bekleniyor…", fontSize = 13.sp, color = Color(0xFF6B6257))
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { openCard = !openCard },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(v.name, fontSize = 17.sp, fontWeight = FontWeight.Black, color = Ui.Ink)
                     }
+                    Text(if (openCard) "▲" else "▼", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
                 }
-                Text(
-                    "Kodu ONT TAKİP uygulamasında araç bağlı olan telefondaki kodunuzla aynı girin.",
-                    fontSize = 11.sp, color = Color(0xFF8A7F6B)
-                )
-            } else if (v != null) {
-                Text("🚗 Arabam", fontSize = 17.sp, fontWeight = FontWeight.Black, color = Ui.Ink)
                 val distText = phoneLoc?.let { me ->
                     val r = FloatArray(1)
                     Location.distanceBetween(me.lat, me.lon, v.lat, v.lon, r)
@@ -385,52 +527,209 @@ fun VehicleApp() {
                     if (distText.isNotEmpty()) append(" • $distText uzakta")
                 }
                 Text(info, fontSize = 13.sp, color = Color(0xFF6B6257))
-                Text("${fmtCoord(v.lat)}, ${fmtCoord(v.lon)}", fontSize = 11.sp, color = Color(0xFF8A7F6B), fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SketchButton("🧭 Yol Tarifi", Ui.Green, modifier = Modifier.weight(1f), fontSize = 13, heightDp = 44) {
-                        openDirections(context, v.lat, v.lon)
+                if (openCard) {
+                    Text("${fmtCoord(v.lat)}, ${fmtCoord(v.lon)}", fontSize = 11.sp, color = Color(0xFF8A7F6B), fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SketchButton("🧭 Yol Tarifi", Ui.Green, modifier = Modifier.weight(1f), fontSize = 13, heightDp = 44) {
+                            openDirections(context, v.lat, v.lon)
+                        }
+                        SketchButton("🗺 Göster", Color.White, modifier = Modifier.weight(1f), fontSize = 13, heightDp = 44) {
+                            focusVehicle()
+                        }
                     }
-                    SketchButton("🗺 Göster", Color.White, modifier = Modifier.weight(1f), fontSize = 13, heightDp = 44) {
-                        focusVehicle()
+                    Spacer(Modifier.height(8.dp))
+                    val cal = java.util.Calendar.getInstance()
+                    cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0); cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0)
+                    val todayStart = cal.timeInMillis
+                    val nowMs = System.currentTimeMillis()
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SketchButton("📜 Bugün", Ui.Blue, Color.White, modifier = Modifier.weight(1f), fontSize = 12, heightDp = 42) {
+                            fetchHistory(entry, todayStart, nowMs)
+                        }
+                        SketchButton("Dün", Color.White, modifier = Modifier.weight(1f), fontSize = 12, heightDp = 42) {
+                            fetchHistory(entry, todayStart - 86400000L, todayStart)
+                        }
+                        SketchButton("7 Gün", Color.White, modifier = Modifier.weight(1f), fontSize = 12, heightDp = 42) {
+                            fetchHistory(entry, nowMs - 7 * 86400000L, nowMs)
+                        }
                     }
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SketchButton("📜 Bugünkü Rota", Ui.Blue, Color.White, modifier = Modifier.weight(1f), fontSize = 13, heightDp = 42) {
-                        Toast.makeText(context, "📜 Araç geçmişi yükleniyor…", Toast.LENGTH_SHORT).show()
-                        scope.launch {
-                            try {
-                                val resp = AccountSync.dbGet("vehicle_history", "code=$code&hours=24")
-                                val arr = resp.optJSONArray("points")
-                                val pts = mutableListOf<TrackPoint>()
-                                if (arr != null) {
-                                    for (i in 0 until arr.length()) {
-                                        val a = arr.optJSONArray(i) ?: continue
-                                        pts.add(TrackPoint(a.optDouble(0, 0.0), a.optDouble(1, 0.0), a.optLong(2, 0L), a.optDouble(3, -1.0).toFloat(), -1f))
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = plateInput,
+                        onValueChange = { plateInput = it.take(32) },
+                        label = { Text("Plaka") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SketchButton("Plakayı Kaydet", Ui.Green, modifier = Modifier.weight(1f), fontSize = 13, heightDp = 42) {
+                            val newLabel = plateInput.trim()
+                            if (newLabel.isEmpty()) {
+                                Toast.makeText(context, "Plaka boş olamaz", Toast.LENGTH_SHORT).show()
+                            } else {
+                                scope.launch {
+                                    try {
+                                        AccountSync.dbPost("vehicle_rename", JSONObject().apply {
+                                            put("code", entry.code); put("deviceid", entry.deviceId); put("name", newLabel)
+                                        })
+                                        val updated = vehicles.map { if (keyOf(it) == keyOf(entry)) it.copy(label = newLabel) else it }
+                                        saveVehicles(updated, keyOf(entry))
+                                        Toast.makeText(context, "Plaka kaydedildi: $newLabel", Toast.LENGTH_SHORT).show()
+                                    } catch (e: Exception) {
+                                        Toast.makeText(context, "Kaydedilemedi: ${e.message}", Toast.LENGTH_LONG).show()
                                     }
                                 }
-                                if (pts.size < 2) {
-                                    Toast.makeText(context, "Henüz yeterli araç geçmişi yok — kayıt devam ediyor", Toast.LENGTH_LONG).show()
-                                } else {
-                                    historyPoints = pts
-                                    historyId = "vh-${System.currentTimeMillis()}"
-                                }
-                            } catch (_: Exception) {
-                                Toast.makeText(context, "Araç geçmişi alınamadı", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                        SketchButton("🗑 Aracı Kaldır", Ui.Coral, Color.White, modifier = Modifier.weight(1f), fontSize = 13, heightDp = 42) {
+                            scope.launch {
+                                try {
+                                    AccountSync.dbPost("vehicle_unlink", JSONObject().apply {
+                                        put("code", entry.code); put("deviceid", entry.deviceId)
+                                    })
+                                } catch (_: Exception) {}
+                                val remaining = vehicles.filter { keyOf(it) != keyOf(entry) }
+                                vehicleMap = vehicleMap - keyOf(entry)
+                                saveVehicles(remaining, remaining.firstOrNull()?.let { keyOf(it) } ?: "")
+                                if (remaining.isEmpty()) { historyPoints = emptyList(); historyId = null }
+                                Toast.makeText(context, "Araç kaldırıldı", Toast.LENGTH_SHORT).show()
                             }
                         }
                     }
-                    Text(
-                        "Kod: ${code.uppercase()}",
-                        fontSize = 12.sp, color = Color(0xFF6B6257), fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable { codeInput = code.uppercase(); editingCode = true }.padding(6.dp)
+                }
+            }
+        }
+
+        // SMS Komutları — ayrı menü (cihaza kısa yollar)
+        SketchCard {
+            Column {
+                val entry = selected
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { openSms = !openSms },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("📩 SMS Komutları", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                        Text("Cihaza: $smsNumber", fontSize = 12.sp, color = Color(0xFF6B6257))
+                    }
+                    Text(if (openSms) "▲" else "▼", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                }
+                if (openSms) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = smsNumber,
+                        onValueChange = { nv ->
+                            smsNumber = nv.take(20)
+                            if (entry != null) {
+                                val updated = vehicles.map { if (keyOf(it) == keyOf(entry)) it.copy(sim = smsNumber) else it }
+                                saveVehicles(updated, keyOf(entry))
+                            }
+                        },
+                        label = { Text("Cihaz SIM numarası") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
+                    Spacer(Modifier.height(8.dp))
+                    val commands = listOf(
+                        "📍 Konumu Sor" to "6690000",
+                        "🔗 Sunucu: Traccar (Bizim Sunucu)" to "8040000 82.70.251.87 5023",
+                        "🔁 Sunucu: iTrackSafe (Geri Al)" to "8040000 s2.itracksafe.com 8000",
+                        "🌐 APN Ayarla (internet)" to "8030000 internet",
+                        "⏱ ACC Açık Aralık 10 sn" to "8050000 10",
+                        "⏱ ACC Kapalı Aralık 300 sn" to "8090000 300"
+                    )
+                    for ((label, cmd) in commands) {
+                        SketchButton(label, Color.White, modifier = Modifier.fillMaxWidth(), fontSize = 13, heightDp = 42) {
+                            openSmsComposer(context, smsNumber.trim(), cmd)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    Text(
+                        "Düğmeye basınca mesaj uygulaması komut hazır açılır; göndermek için orada Gönder'e basın.",
+                        fontSize = 11.sp, color = Color(0xFF8A7F6B)
+                    )
+                }
+            }
+        }
+
+        // Araç Ekle — ayrı menü
+        SketchCard {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { openAdd = !openAdd },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("➕ Araç Ekle", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                        Text("Yeni araç InfinityFree ile senkron eklenir", fontSize = 12.sp, color = Color(0xFF6B6257))
+                    }
+                    Text(if (openAdd) "▲" else "▼", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                }
+                if (openAdd) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SketchButton("GPS51 / iTrackSafe", if (!addTraccar) Ui.Blue else Color.White, if (!addTraccar) Color.White else Ui.Ink, modifier = Modifier.weight(1f), fontSize = 12, heightDp = 40) { addTraccar = false }
+                        SketchButton("Traccar (Bizim Sunucu)", if (addTraccar) Ui.Blue else Color.White, if (addTraccar) Color.White else Ui.Ink, modifier = Modifier.weight(1f), fontSize = 12, heightDp = 40) { addTraccar = true }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(value = addCode, onValueChange = { addCode = it.take(32) }, label = { Text("ONT kodu") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(value = addDeviceId, onValueChange = { addDeviceId = it.take(32) }, label = { Text("Cihaz ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(value = addPlate, onValueChange = { addPlate = it.take(32) }, label = { Text("Plaka") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(value = addSim, onValueChange = { addSim = it.take(20) }, label = { Text("Cihaz SIM numarası") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    if (addTraccar) {
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedTextField(value = addUrl, onValueChange = { addUrl = it.take(200) }, label = { Text("Traccar adresi") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(value = addUser, onValueChange = { addUser = it.take(100) }, label = { Text(if (addTraccar) "Traccar kullanıcı e-postası" else "GPS51 kullanıcı adı") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = addPass, onValueChange = { addPass = it.take(100) },
+                        label = { Text("Parola") }, singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SketchButton("➕ Aracı Ekle", Ui.Green, modifier = Modifier.fillMaxWidth(), fontSize = 14, heightDp = 44) {
+                        val nc = addCode.trim().lowercase()
+                        val nd = addDeviceId.trim()
+                        if (nc.length < 4 || nd.isEmpty() || addUser.isBlank() || addPass.isBlank()) {
+                            Toast.makeText(context, "Kod, cihaz ID, kullanıcı adı ve parola gerekli", Toast.LENGTH_LONG).show()
+                        } else {
+                            scope.launch {
+                                try {
+                                    if (addTraccar) {
+                                        AccountSync.dbPost("traccar_set", JSONObject().apply {
+                                            put("code", nc); put("url", addUrl.trim()); put("username", addUser.trim()); put("password", addPass); put("deviceid", nd); put("name", addPlate.trim())
+                                        })
+                                    } else {
+                                        AccountSync.dbPost("gps51_set", JSONObject().apply {
+                                            put("code", nc); put("username", addUser.trim()); put("password", addPass); put("deviceid", nd); put("name", addPlate.trim())
+                                        })
+                                    }
+                                    val entry = VehicleEntry(nc, nd, addPlate.trim().ifBlank { nd }, addSim.trim())
+                                    val updated = vehicles.filter { !(it.code == nc && it.deviceId == nd) } + entry
+                                    saveVehicles(updated, keyOf(entry))
+                                    addDeviceId = ""; addPlate = ""; addSim = ""; addUser = ""; addPass = ""
+                                    openAdd = false
+                                    Toast.makeText(context, "🚗 Araç eklendi ve senkronlandı", Toast.LENGTH_SHORT).show()
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, "Eklenemedi: ${e.message}", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 }
+
 
 @Composable
 fun SketchButton(

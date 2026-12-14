@@ -275,7 +275,7 @@ object FriendsManager {
         val speedKmh = if (rawSpeed > 300) rawSpeed / 1000.0 else rawSpeed
         val friend = Friend(
             id = vid,
-            name = resp.optString("name", "🚗 Arabam"),
+            name = resp.optString("name", "🚗 34BAS569"),
             lat = lat, lon = lon,
             accuracyM = resp.optDouble("acc", -1.0).toFloat(),
             tsMs = if (gpsts > 0) gpsts else resp.optLong("ts", System.currentTimeMillis()),
@@ -809,12 +809,24 @@ object FriendsManager {
                 android.util.Log.e("FriendsManager", "chat poll failed", e)
             }
         }
-        // Araç GPS'i bağlıysa konumunu çek
+        // Araç GPS'i bağlıysa konumlarını çek (InfinityFree senkron: tüm araçlar)
         if (vehicleLinked.value && my.isNotEmpty()) {
             try {
-                val resp = runBlocking { AccountSync.dbGet("vehicle_get", "code=$my") }
+                val statusResp = runBlocking { AccountSync.dbGet("gps51_status", "code=$my") }
                 connected.value = true
-                if (resp.optBoolean("linked", false)) handleVehicle(resp)
+                val vehicleIds = mutableListOf<String>()
+                statusResp.optJSONArray("vehicles")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        arr.optJSONObject(i)?.optString("deviceId", "")?.takeIf { it.isNotEmpty() }?.let { vehicleIds.add(it) }
+                    }
+                }
+                if (vehicleIds.isEmpty() && vehicleDeviceId.value.isNotEmpty()) vehicleIds.add(vehicleDeviceId.value)
+                for (vid in vehicleIds) {
+                    try {
+                        val resp = runBlocking { AccountSync.dbGet("vehicle_get", "code=$my&deviceid=$vid") }
+                        if (resp.optBoolean("linked", false)) handleVehicle(resp)
+                    } catch (_: Exception) {}
+                }
             } catch (_: Exception) {
             }
         }
