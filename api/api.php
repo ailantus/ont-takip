@@ -151,6 +151,9 @@ function initSchema($pdo) {
         created_at BIGINT NOT NULL DEFAULT 0,
         updated_at BIGINT NOT NULL DEFAULT 0
     )");
+    foreach (['last_total_m REAL NOT NULL DEFAULT 0', 'last_course INT NOT NULL DEFAULT 0', 'last_moving INT NOT NULL DEFAULT 0', 'last_park_ms BIGINT NOT NULL DEFAULT 0', 'last_alarm VARCHAR(120) NOT NULL DEFAULT \'\'] as $col) {
+        try { $pdo->exec("ALTER TABLE gps51_links ADD COLUMN $col"); } catch (Exception $e) { /* zaten var */ }
+    }
     // Kalıcı kod kaydı: her kişisel kod buraya yazılır, cihaz silinse bile kaybolmaz
     $pdo->exec("CREATE TABLE IF NOT EXISTS codes (
         code VARCHAR(32) PRIMARY KEY,
@@ -722,8 +725,10 @@ try {
             if ($rec && isset($rec['callat']) && isset($rec['callon'])) {
                 $gpsts = (int)($rec['updatetime'] ?? $rec['gtime'] ?? $rec['time'] ?? $rec['timestamp'] ?? 0);
                 if ($gpsts > 0 && $gpsts < 10000000000) $gpsts = $gpsts * 1000;
-                $pdo->prepare('UPDATE gps51_links SET token = ?, serverid = ?, token_at = ?, last_lat = ?, last_lon = ?, last_gps_ts = ?, last_speed = ?, last_status = ?, last_fetch = ?, updated_at = ? WHERE code = ?')
-                    ->execute([$token, $serverid, $now, (float)$rec['callat'], (float)$rec['callon'], $gpsts, (float)($rec['speed'] ?? 0), mb_substr((string)($rec['strstatusen'] ?? ''), 0, 120), $now, $now, $code]);
+                $alarmTxt = trim((string)($rec['stralarmen'] ?? ''));
+                if ($alarmTxt === '' && (((int)($rec['alarm'] ?? 0)) !== 0)) $alarmTxt = 'Alarm';
+                $pdo->prepare('UPDATE gps51_links SET token = ?, serverid = ?, token_at = ?, last_lat = ?, last_lon = ?, last_gps_ts = ?, last_speed = ?, last_status = ?, last_total_m = ?, last_course = ?, last_moving = ?, last_park_ms = ?, last_alarm = ?, last_fetch = ?, updated_at = ? WHERE code = ?')
+                    ->execute([$token, $serverid, $now, (float)$rec['callat'], (float)$rec['callon'], $gpsts, (float)($rec['speed'] ?? 0), mb_substr((string)($rec['strstatusen'] ?? ''), 0, 120), (float)($rec['totaldistance'] ?? 0), (int)($rec['course'] ?? 0), !empty($rec['moving']) ? 1 : 0, (int)($rec['parkduration'] ?? 0), mb_substr($alarmTxt, 0, 120), $now, $now, $code]);
                 $link['last_lat'] = (float)$rec['callat'];
                 $link['last_lon'] = (float)$rec['callon'];
                 $link['last_gps_ts'] = $gpsts;
@@ -731,6 +736,11 @@ try {
                 $link['last_status'] = (string)($rec['strstatusen'] ?? '');
                 $link['last_fetch'] = $now;
                 $link['acc'] = $rec['acc'] ?? -1;
+                $link['last_total_m'] = (float)($rec['totaldistance'] ?? 0);
+                $link['last_course'] = (int)($rec['course'] ?? 0);
+                $link['last_moving'] = !empty($rec['moving']) ? 1 : 0;
+                $link['last_park_ms'] = (int)($rec['parkduration'] ?? 0);
+                $link['last_alarm'] = $alarmTxt;
             }
         }
         out([
@@ -740,6 +750,11 @@ try {
             'acc' => isset($link['acc']) ? $link['acc'] : -1,
             'speed' => (float)$link['last_speed'],
             'status' => (string)$link['last_status'],
+            'totalKm' => ((float)($link['last_total_m'] ?? 0)) / 1000.0,
+            'course' => (int)($link['last_course'] ?? 0),
+            'moving' => ((int)($link['last_moving'] ?? 0)) === 1,
+            'parkMs' => (int)($link['last_park_ms'] ?? 0),
+            'alarm' => (string)($link['last_alarm'] ?? ''),
             'gpsts' => (int)$link['last_gps_ts'],
             'ts' => (int)$link['last_fetch'],
         ]);

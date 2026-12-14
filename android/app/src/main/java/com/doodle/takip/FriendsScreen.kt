@@ -701,7 +701,16 @@ fun FriendsScreen(
                                 "${fmtCoord(friend.lat)}, ${fmtCoord(friend.lon)}",
                                 fontSize = 11.sp, color = Color(0xFF8A7F6B), fontFamily = FontFamily.Monospace
                             )
-                            if (friend.code.isNotEmpty()) {
+                            if (friend.code == "vehicle") {
+                                val vinfo = buildString {
+                                    if (friend.vehicleStatus.isNotBlank()) append("🚗 ${friend.vehicleStatus}")
+                                    if (friend.vehicleMoving && friend.vehicleSpeedKmh > 0) append(if (isNotEmpty()) " • " else "").append("${friend.vehicleSpeedKmh.toInt()} km/sa")
+                                    if (friend.vehicleTotalKm > 0) append(if (isNotEmpty()) " • " else "").append("Toplam ${formatDistance(friend.vehicleTotalKm * 1000)}")
+                                }
+                                if (vinfo.isNotEmpty()) {
+                                    Text(vinfo, fontSize = 12.sp, color = Color(0xFF6B6257), fontWeight = FontWeight.Bold)
+                                }
+                            } else if (friend.code.isNotEmpty()) {
                                 Text(
                                     "Kod: ${friend.code.uppercase()}",
                                     fontSize = 11.sp, color = Color(0xFF8A7F6B), fontFamily = FontFamily.Monospace

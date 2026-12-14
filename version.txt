@@ -1,2 +1,2 @@
-36
-ONT TAKİP 1.35 — Kişi Ekle ve Arkadaşlarım da katlanır
+37
+ONT TAKİP 1.36 — Araç bilgileri: durum, park süresi, toplam km, hız

@@ -41,7 +41,12 @@ data class Friend(
     val code: String = "",
     val stepsToday: Int = 0,
     val stepsWeek: Int = 0,
-    val stepsMonth: Int = 0
+    val stepsMonth: Int = 0,
+    /** Araç GPS'i (GPS51) ek bilgileri */
+    val vehicleStatus: String = "",
+    val vehicleTotalKm: Double = 0.0,
+    val vehicleMoving: Boolean = false,
+    val vehicleSpeedKmh: Double = 0.0
 )
 
 data class ChatMessage(
@@ -243,6 +248,8 @@ object FriendsManager {
         if (lat == 0.0 && lon == 0.0) return
         val vid = "vehicle-$deviceId"
         val gpsts = resp.optLong("gpsts", 0L)
+        val rawSpeed = resp.optDouble("speed", 0.0)
+        val speedKmh = if (rawSpeed > 300) rawSpeed / 1000.0 else rawSpeed
         val friend = Friend(
             id = vid,
             name = resp.optString("name", "🚗 Arabam"),
@@ -251,7 +258,11 @@ object FriendsManager {
             tsMs = if (gpsts > 0) gpsts else resp.optLong("ts", System.currentTimeMillis()),
             receivedMs = System.currentTimeMillis(),
             code = "vehicle",
-            stepsToday = 0, stepsWeek = 0, stepsMonth = 0
+            stepsToday = 0, stepsWeek = 0, stepsMonth = 0,
+            vehicleStatus = resp.optString("status", ""),
+            vehicleTotalKm = resp.optDouble("totalKm", 0.0),
+            vehicleMoving = resp.optBoolean("moving", false),
+            vehicleSpeedKmh = speedKmh
         )
         friends.value = friends.value + (vid to friend)
         persistKnown()
@@ -1378,6 +1389,8 @@ object FriendsManager {
                     put("acc", f.accuracyM.toDouble()); put("ts", f.tsMs); put("recv", f.receivedMs)
                     put("code", f.code)
                     put("stepsToday", f.stepsToday); put("stepsWeek", f.stepsWeek); put("stepsMonth", f.stepsMonth)
+                    put("vstat", f.vehicleStatus); put("vtotkm", f.vehicleTotalKm)
+                    put("vmoving", f.vehicleMoving); put("vspeed", f.vehicleSpeedKmh)
                 })
             }
             prefs().edit().putString(KEY_KNOWN, arr.toString()).apply()
@@ -1405,7 +1418,11 @@ object FriendsManager {
                     code = o.optString("code", ""),
                     stepsToday = o.optInt("stepsToday", 0),
                     stepsWeek = o.optInt("stepsWeek", 0),
-                    stepsMonth = o.optInt("stepsMonth", 0)
+                    stepsMonth = o.optInt("stepsMonth", 0),
+                    vehicleStatus = o.optString("vstat", ""),
+                    vehicleTotalKm = o.optDouble("vtotkm", 0.0),
+                    vehicleMoving = o.optBoolean("vmoving", false),
+                    vehicleSpeedKmh = o.optDouble("vspeed", 0.0)
                 )
             }
             friends.value = out

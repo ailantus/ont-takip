@@ -1366,7 +1366,7 @@ const Friends={
     const lat=Number(row.lat), lon=Number(row.lon);
     if(!lat&&!lon) return;
     const vid="vehicle-"+(row.deviceId||vehicleDevice||"");
-    knownFriends[vid]={id:vid,name:row.name||"🚗 Arabam",lat:lat,lon:lon,acc:(row.acc!=null?Number(row.acc):-1),tsMs:row.gpsts||row.ts||Date.now(),receivedMs:Date.now(),code:"vehicle",stepsToday:0,stepsWeek:0,stepsMonth:0};
+    knownFriends[vid]={id:vid,name:row.name||"🚗 Arabam",lat:lat,lon:lon,acc:(row.acc!=null?Number(row.acc):-1),tsMs:row.gpsts||row.ts||Date.now(),receivedMs:Date.now(),code:"vehicle",stepsToday:0,stepsWeek:0,stepsMonth:0,vstat:row.status||"",vtotkm:Number(row.totalKm||0),moving:!!row.moving,vspeed:Number(row.speed||0)};
     this.saveKnown();
     renderFriendPins(); renderFriendsList(); updateChip();
   },
@@ -1625,7 +1625,7 @@ function renderFriendsList(){
           </div>
           <div class="fmeta">${stale?"⚪":"🟢"} ${lastSeenText(f.receivedMs)}${distText}</div>
           <div class="fcoord">${fmtCoord(f.lat)}, ${fmtCoord(f.lon)}</div>
-          ${f.code?`<div class="fcoord">Kod: ${f.code.toUpperCase()}</div>`:""}
+          ${f.code==="vehicle"?`<div class="fcoord" style="font-weight:700;">🚗 ${escapeHtml(f.vstat||"")}${f.moving&&f.vspeed?` • ${Math.round(f.vspeed>300?f.vspeed/1000:f.vspeed)} km/sa`:""}${f.vtotkm?` • Toplam ${fmtDist(f.vtotkm*1000)}`:""}</div>`:(f.code?`<div class="fcoord">Kod: ${f.code.toUpperCase()}</div>`:"")}
         </div>
         <span style="font-size:22px;">💬</span>
       </div>
