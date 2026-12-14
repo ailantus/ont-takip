@@ -230,6 +230,7 @@ function dayRange(offsetDays){
 /* ---- Aylık takvim sürüş geçmişi ---- */
 let calCursor=new Date(); calCursor.setDate(1); calCursor.setHours(0,0,0,0);
 let calDataDays=new Set();
+let calDayKm={};
 function calKey(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
 function renderCal(){
   const grid=$("calGrid"); if(!grid) return;
@@ -245,8 +246,10 @@ function renderCal(){
     const isToday=dt.getTime()===today.getTime();
     const future=dt.getTime()>today.getTime();
     const has=calDataDays.has(calKey(dt));
+    const km=calDayKm[calKey(dt)]||0;
+    const kmText=!has?"":(km>=1000?(km/1000).toLocaleString("tr-TR",{maximumFractionDigits:1})+" km":(km>0?Math.round(km)+" m":"•"));
     const style=`min-height:38px;border-radius:10px;border:2px solid ${isToday?"#2B2B2B":"#2B2B2B22"};background:${isToday?"#FFD93D":"#fff"};font-weight:${isToday?"900":"700"};font-size:13px;cursor:pointer;font-family:inherit;padding:2px 0;`;
-    html+=`<button data-day="${calKey(dt)}" ${future?"disabled":""} style="${style}opacity:${future?".3":"1"}">${d}${has?'<div style="font-size:8px;line-height:1;">•</div>':""}</button>`;
+    html+=`<button data-day="${calKey(dt)}" ${future?"disabled":""} style="${style}opacity:${future?".3":"1"}">${d}${kmText?`<div style="font-size:8px;line-height:1.15;font-weight:700;">${kmText}</div>`:""}</button>`;
   }
   grid.innerHTML=html;
   grid.querySelectorAll("button[data-day]").forEach(b=>b.addEventListener("click",()=>openDayPopup(b.dataset.day)));
@@ -255,7 +258,7 @@ function renderCal(){
   $("calNext").style.opacity=$("calNext").disabled?".3":"1";
 }
 async function loadCalMonth(){
-  const code=getCode(); if(!code||!selectedDeviceId){ calDataDays=new Set(); renderCal(); return; }
+  const code=getCode(); if(!code||!selectedDeviceId){ calDataDays=new Set(); calDayKm={}; renderCal(); return; }
   const key=selectedDeviceId+"|"+calCursor.getFullYear()+"-"+calCursor.getMonth();
   const y=calCursor.getFullYear(), mo=calCursor.getMonth();
   const begin=new Date(y,mo,1).getTime();
@@ -265,8 +268,16 @@ async function loadCalMonth(){
     const d=await api("vehicle_history",{code,deviceid:selectedDeviceId,begin,end});
     if(key!==selectedDeviceId+"|"+calCursor.getFullYear()+"-"+calCursor.getMonth()) return;
     const set=new Set();
-    (d.points||[]).forEach(pt=>{ if(pt&&pt[2]) set.add(calKey(new Date(pt[2]))); });
-    calDataDays=set; renderCal();
+    const pts=(d.points||[]).filter(pt=>pt&&pt[2]).sort((a,b)=>a[2]-b[2]);
+    const kmMap={};
+    for(let i=0;i<pts.length;i++){
+      const k=calKey(new Date(pts[i][2])); set.add(k);
+      if(i>0){
+        const pk=calKey(new Date(pts[i-1][2]));
+        if(pk===k) kmMap[k]=(kmMap[k]||0)+hav(pts[i-1][0],pts[i-1][1],pts[i][0],pts[i][1]);
+      }
+    }
+    calDataDays=set; calDayKm=kmMap; renderCal();
   }catch(e){/* noktalar yoksa takvim yine tıklanabilir kalır */}
 }
 function showDayPop(){ const p=$("dayPop"); p.style.display="flex"; }
