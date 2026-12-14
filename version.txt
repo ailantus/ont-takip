@@ -1,2 +1,2 @@
-35
-ONT TAKİP 1.34 — Menüler katlanır (dokununca açılır); arabaya yol tarifi
+36
+ONT TAKİP 1.35 — Kişi Ekle ve Arkadaşlarım da katlanır

@@ -596,7 +596,7 @@ fun FriendsScreen(
         }
 
         SketchCard {
-            var openAdd by remember { mutableStateOf(true) }
+            var openAdd by remember { mutableStateOf(false) }
             Row(
                 modifier = Modifier.fillMaxWidth().clickable { openAdd = !openAdd },
                 verticalAlignment = Alignment.CenterVertically
@@ -635,7 +635,15 @@ fun FriendsScreen(
             }
         }
 
-        Text("Arkadaşların (${friendList.size + pendingSubs.size})", fontSize = 17.sp, fontWeight = FontWeight.Black, color = Ui.Ink)
+        var openFriends by remember { mutableStateOf(false) }
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable { openFriends = !openFriends },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Arkadaşların (${friendList.size + pendingSubs.size})", fontSize = 17.sp, fontWeight = FontWeight.Black, color = Ui.Ink, modifier = Modifier.weight(1f))
+            Text(if (openFriends) "▲" else "▼", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+        }
+        if (openFriends) {
         if (friendList.isEmpty() && pendingSubs.isEmpty()) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -768,6 +776,7 @@ fun FriendsScreen(
                     }
                 }
             }
+        }
         }
         Text(
             "💡 Bir arkadaşın kartına dokununca onunla sohbet açılır.",
