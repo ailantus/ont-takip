@@ -1,2 +1,2 @@
-44
-ONT TAKİP 1.43 — Çoklu araç desteği (InfinityFree senkron), plaka ile isim
+45
+ONT TAKİP 1.44 — Menüler çark ikonu ile açılır/kapanır, komple kapanır

@@ -265,8 +265,8 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
       <div id="mapwrap">
         <div id="map"></div>
         <div class="map-chip" id="statusChip">○ Hazır</div>
-        <div class="map-chip" id="vehicleChip" style="top:58px;display:none;cursor:pointer;background:#fff3b0;">🚗 ▼</div>
-        <div id="vehicleInfoCard" style="display:none;position:absolute;top:102px;left:12px;z-index:600;width:250px;max-width:78vw;background:#fff;border:2px solid var(--ink);border-radius:16px;box-shadow:3px 3px 0 #2b2b2b26;padding:12px;">
+        <div class="map-chip" id="vehicleChip" style="top:330px;left:auto;right:12px;display:none;cursor:pointer;background:#fff3b0;">🚗 ⚙</div>
+        <div id="vehicleInfoCard" style="display:none;position:absolute;top:374px;right:12px;left:auto;z-index:600;width:250px;max-width:78vw;background:#fff;border:2px solid var(--ink);border-radius:16px;box-shadow:3px 3px 0 #2b2b2b26;padding:12px;">
           <div style="font-size:16px;font-weight:900;">🚗 34BAS569</div>
           <div id="vehicleInfoBody" style="font-size:12px;color:var(--gray);margin-top:4px;line-height:1.5;"></div>
           <div class="btn-row" style="margin-top:8px;">
@@ -674,7 +674,7 @@ function refreshVehicleChip(){
   const chip=$("vehicleChip"), card=$("vehicleInfoCard"), body=$("vehicleInfoBody");
   const v=vehicleFriend();
   if(!v){ if(chip) chip.style.display="none"; if(card) card.style.display="none"; vehicleCardOpen=false; return; }
-  if(chip){ chip.style.display=""; chip.textContent=vehicleCardOpen?"🚗 ▲":"🚗 ▼"; }
+  if(chip){ chip.style.display=""; chip.textContent="🚗 ⚙"; chip.style.transform=vehicleCardOpen?"rotate(45deg)":""; }
   if(card&&body){
     card.style.display=vehicleCardOpen?"":"none";
     if(vehicleCardOpen){
@@ -1679,7 +1679,7 @@ function renderFriendsList(){
         <div style="flex:1;min-width:0;">
           <div style="display:flex;align-items:center;gap:8px;">
             <span class="fname" data-fact="toggle" data-id="${f.id}" style="cursor:pointer;">${escapeHtml(f.name)}</span>
-            <span style="font-size:12px;font-weight:700;">${(expandedFriendId===f.id||confirming)?"▲":"▼"}</span>
+            <span style="font-size:12px;font-weight:700;">${(expandedFriendId===f.id||confirming)?"⚙":"⚙"}</span>
             ${unread>0?`<span class="unread-pill">${unread}</span>`:""}
           </div>
           <div class="fmeta">${stale?"⚪":"🟢"} ${lastSeenText(f.receivedMs)}${distText}</div>

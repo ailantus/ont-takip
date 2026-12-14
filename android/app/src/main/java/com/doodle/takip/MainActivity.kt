@@ -856,7 +856,7 @@ fun MapScreen(
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("🚗 ${if (showVehicleCard) "▲" else "▼"}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                    Text("🚗 ⚙", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink, modifier = Modifier.rotate(if (showVehicleCard) 45f else 0f))
                 }
                 if (showVehicleCard) {
                     val vdist = current?.let { me ->

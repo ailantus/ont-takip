@@ -39,6 +39,7 @@
     <h1>ONT ARAÇ TAKİP</h1>
     <div class="sub">Arabanız nerede? 🚗</div>
   </div>
+  <button id="gearBtn" title="Menüler" style="margin-left:auto;width:52px;height:52px;border-radius:50%;border:2px solid #2B2B2B;background:#FFD93D;font-size:26px;cursor:pointer;box-shadow:3px 3px 0 #2b2b2b26;">⚙</button>
 </header>
 
 <div id="map"></div>
@@ -52,7 +53,7 @@
   <div id="statusLine" class="info" style="margin-top:10px;">Kod girince araçlar yüklenir…</div>
 </div>
 
-<div class="panel">
+<div class="panel toggleable" style="display:none;">
   <div class="chips" id="vehicleChips"></div>
   <div class="info" id="vehicleInfo">Araç seçin…</div>
   <div class="row">
@@ -70,7 +71,7 @@
   <div class="err" id="appErr"></div>
 </div>
 
-<div class="panel">
+<div class="panel toggleable" style="display:none;">
   <div style="font-weight:900;font-size:16px;">➕ iTrackSafe Aracı Ekle</div>
   <div class="info" style="font-size:12px;">GPS51 hesabınızdaki başka bir aracı bu siteye ekler (InfinityFree ile senkron).</div>
   <div class="grid2">
@@ -209,6 +210,12 @@ function dayRange(offsetDays){
 function escapeHtml(s){
   return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
+let panelsOpen=false;
+$("gearBtn").addEventListener("click",()=>{
+  panelsOpen=!panelsOpen;
+  document.querySelectorAll(".panel.toggleable").forEach(p=>p.style.display=panelsOpen?"":"none");
+  $("gearBtn").style.transform=panelsOpen?"rotate(45deg)":"";
+});
 $("codeSaveBtn").addEventListener("click",()=>{ loadStatus(); });
 $("codeInput").addEventListener("keydown",e=>{ if(e.key==="Enter") loadStatus(); });
 $("gotoBtn").addEventListener("click",()=>{ if(latestPos&&latestPos.lat&&map) map.setView([latestPos.lat,latestPos.lon],Math.max(map.getZoom(),16)); });

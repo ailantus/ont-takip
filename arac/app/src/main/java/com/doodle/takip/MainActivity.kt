@@ -235,6 +235,7 @@ fun VehicleApp() {
     var centeredOnce by remember { mutableStateOf(false) }
     var hasPermission by remember { mutableStateOf(hasLocationPermission(context)) }
     var openCard by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
     var openSms by remember { mutableStateOf(false) }
     var openAdd by remember { mutableStateOf(false) }
     var smsNumber by remember { mutableStateOf("+905320540665") }
@@ -409,6 +410,7 @@ fun VehicleApp() {
         focusTick++
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(modifier = Modifier.fillMaxSize().background(Ui.Paper).statusBarsPadding().navigationBarsPadding()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
@@ -484,6 +486,7 @@ fun VehicleApp() {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.End
             ) {
+                RoundIconButton("⚙", "Menüler", selected = menuOpen) { menuOpen = !menuOpen }
                 RoundIconButton("◎", "Araba konumuma git") { focusVehicle() }
                 RoundIconButton("＋", "Yakınlaştır") { zoomDelta++ }
                 RoundIconButton("－", "Uzaklaştır") { zoomDelta-- }
@@ -495,6 +498,7 @@ fun VehicleApp() {
             }
         }
 
+        if (menuOpen) {
         SketchCard {
             val v = selectedFriend
             val entry = selected
@@ -512,7 +516,7 @@ fun VehicleApp() {
                     Column(Modifier.weight(1f)) {
                         Text(v.name, fontSize = 17.sp, fontWeight = FontWeight.Black, color = Ui.Ink)
                     }
-                    Text(if (openCard) "▲" else "▼", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                    Text("⚙", modifier = Modifier.rotate(if (openCard) 45f else 0f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
                 }
                 val distText = phoneLoc?.let { me ->
                     val r = FloatArray(1)
@@ -614,7 +618,7 @@ fun VehicleApp() {
                         Text("📩 SMS Komutları", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
                         Text("Cihaza: $smsNumber", fontSize = 12.sp, color = Color(0xFF6B6257))
                     }
-                    Text(if (openSms) "▲" else "▼", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                    Text("⚙", modifier = Modifier.rotate(if (openSms) 45f else 0f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
                 }
                 if (openSms) {
                     Spacer(Modifier.height(8.dp))
@@ -665,7 +669,7 @@ fun VehicleApp() {
                         Text("➕ Araç Ekle", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
                         Text("Yeni araç InfinityFree ile senkron eklenir", fontSize = 12.sp, color = Color(0xFF6B6257))
                     }
-                    Text(if (openAdd) "▲" else "▼", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                    Text("⚙", modifier = Modifier.rotate(if (openAdd) 45f else 0f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
                 }
                 if (openAdd) {
                     Spacer(Modifier.height(8.dp))
@@ -728,8 +732,9 @@ fun VehicleApp() {
             }
         }
     }
+    }
+    }
 }
-
 
 @Composable
 fun SketchButton(
