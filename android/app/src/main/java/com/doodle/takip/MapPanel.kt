@@ -302,9 +302,9 @@ fun DoodleMap(
                     seenIds.add(f.id)
                     var m = r.friendMarkers[f.id]
                     if (m == null) {
-                        val initial = f.name.trim().firstOrNull()?.uppercase() ?: "?"
+                        val initial = if (f.code == "vehicle") "🚗" else (f.name.trim().firstOrNull()?.uppercase()?.toString() ?: "?")
                         m = Marker(mv).apply {
-                            icon = BitmapDrawable(mv.resources, pinBitmap(mv.context, friendColorForId(f.id), initial.toString()))
+                            icon = BitmapDrawable(mv.resources, pinBitmap(mv.context, friendColorForId(f.id), initial))
                             setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                             mv.overlayManager.add(this)
                         }
@@ -312,10 +312,14 @@ fun DoodleMap(
                     }
                     m.position = GeoPoint(f.lat, f.lon)
                     val stale = System.currentTimeMillis() - f.receivedMs > 5 * 60 * 1000
-                    val desiredTitle = if (stale) "${f.name} (son konum)" else f.name
+                    val desiredTitle = when {
+                        f.code == "vehicle" && f.vehicleStatus.isNotBlank() -> "${f.name} • ${f.vehicleStatus}"
+                        stale -> "${f.name} (son konum)"
+                        else -> f.name
+                    }
                     if (m.title != desiredTitle) {
-                        val initial = f.name.trim().firstOrNull()?.uppercase() ?: "?"
-                        m.icon = BitmapDrawable(mv.resources, pinBitmap(mv.context, friendColorForId(f.id), initial.toString()))
+                        val initial = if (f.code == "vehicle") "🚗" else (f.name.trim().firstOrNull()?.uppercase()?.toString() ?: "?")
+                        m.icon = BitmapDrawable(mv.resources, pinBitmap(mv.context, friendColorForId(f.id), initial))
                         m.title = desiredTitle
                     }
                     m.setVisible(true)

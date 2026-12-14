@@ -1,2 +1,2 @@
-41
-ONT TAKİP 1.40 — Araç kısayolunda Göster kartı kapatıp haritayı gösterir
+42
+ONT TAKİP 1.41 — Araç pini 🚗 simgesi düzeltildi
