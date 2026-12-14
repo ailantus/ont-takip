@@ -45,6 +45,7 @@
 </header>
 
 <div id="map"></div>
+<button id="routeBackBtn" class="btn" style="display:none;position:fixed;left:12px;top:86px;z-index:1300;box-shadow:3px 3px 0 #2b2b2b33;">← Geri</button>
 
 <div id="sideMenu">
 <div class="panel" id="accountPanel">
@@ -216,6 +217,7 @@ async function showHistory(begin,end,label){
     if(pts.length<2){ $("appErr").textContent=label+" için yeterli konum yok — kayıt devam ediyor"; return; }
     const latlngs=pts.map(p=>[p[0],p[1]]);
     line=L.polyline(latlngs,{color:"#FF6B6B",weight:5,opacity:0.9,dashArray:"8 10"}).addTo(map);
+    $("routeBackBtn").style.display="";
     map.fitBounds(L.latLngBounds(latlngs),{padding:[30,30]});
     $("appErr").textContent=label+": "+pts.length+" nokta ("+(d.source||"")+")";
   }catch(e){ $("appErr").textContent=String(e.message||e); }
@@ -296,11 +298,13 @@ async function openDayPopup(dayKey){
     const pts=d.points||[];
     if(line){ map.removeLayer(line); line=null; }
     if(pts.length<2){
+      $("routeBackBtn").style.display="none";
       $("dayPopBody").innerHTML="Bu gün için yeterli konum kaydı yok — kayıt devam ediyor.<br><span style='font-size:12px;color:#8A7F6B'>Araç hareket ettikçe rota kaydedilir.</span>";
       return;
     }
     const latlngs=pts.map(p=>[p[0],p[1]]);
     line=L.polyline(latlngs,{color:"#FF6B6B",weight:5,opacity:0.9,dashArray:"8 10"}).addTo(map);
+    $("routeBackBtn").style.display="";
     map.fitBounds(L.latLngBounds(latlngs),{padding:[30,30]});
     let dist=0; for(let i=1;i<pts.length;i++) dist+=hav(pts[i-1][0],pts[i-1][1],pts[i][0],pts[i][1]);
     const t0=new Date(pts[0][2]).toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit"});
@@ -310,6 +314,11 @@ async function openDayPopup(dayKey){
 }
 $("calPrev").addEventListener("click",()=>{ calCursor.setMonth(calCursor.getMonth()-1); loadCalMonth(); });
 $("calNext").addEventListener("click",()=>{ calCursor.setMonth(calCursor.getMonth()+1); loadCalMonth(); });
+$("routeBackBtn").addEventListener("click",()=>{
+  if(line){ map.removeLayer(line); line=null; }
+  $("routeBackBtn").style.display="none";
+  if(latestPos&&latestPos.lat&&map) map.setView([latestPos.lat,latestPos.lon], latestPos.moving?18:17);
+});
 $("dayPopClose").addEventListener("click",hideDayPop);
 $("dayPopShow").addEventListener("click",hideDayPop);
 $("dayPop").addEventListener("click",e=>{ if(e.target===$("dayPop")) hideDayPop(); });

@@ -744,6 +744,14 @@ fun VehicleApp() {
                     StatusChip(if (!isLoggedIn) "Giriş yapın" else "Araç bekleniyor", Ui.SoftYellow, Ui.Ink)
                 }
             }
+            if (historyId != null) {
+                Box(modifier = Modifier.align(Alignment.TopStart).padding(12.dp)) {
+                    SketchButton("← Geri", Ui.Yellow, modifier = Modifier.width(118.dp), fontSize = 13, heightDp = 42) {
+                        historyPoints = emptyList(); historyId = null
+                        if (selectedFriend != null) focusVehicle()
+                    }
+                }
+            }
             if (isLoggedIn && menuOpen) {
                 Column(
                     modifier = Modifier.align(Alignment.TopEnd)
