@@ -1634,7 +1634,7 @@ function renderFriendsList(){
         ${confirming
           ? `<button class="btn coral small" data-fact="rm-yes" data-id="${f.id}">🗑 Evet, Kaldır</button>
              <button class="btn small" data-fact="rm-no">Vazgeç</button>`
-          : `${f.code==="vehicle"?`<a class="btn green small" href="https://www.google.com/maps/dir/?api=1&destination=${f.lat},${f.lon}" target="_blank" rel="noopener" style="text-decoration:none;">🧭 Yol Tarifi</a>`:`<button class="btn green small" data-fact="chat" data-id="${f.id}">💬 Mesajlaş</button>`}
+          : `${f.code==="vehicle"?`<a class="btn green small" href="https://www.google.com/maps/dir/?api=1&destination=${f.lat},${f.lon}" target="_blank" rel="noopener" style="text-decoration:none;">🧭 Yol Tarifi</a><button class="btn blue small" data-fact="vhist" data-id="${f.id}">📜 Geçmiş</button>`:`<button class="btn green small" data-fact="chat" data-id="${f.id}">💬 Mesajlaş</button>`}
              <button class="btn small" data-fact="map" data-id="${f.id}">🗺 Haritada Göster</button>
              <button class="btn small" data-fact="rm" data-id="${f.id}" style="flex:0 0 54px;">🗑</button>`}
       </div>`;
@@ -1697,6 +1697,26 @@ $("friendList").addEventListener("click",e=>{
   const b=e.target.closest("[data-fact]"); if(!b) return;
   const id=b.dataset.id, act=b.dataset.fact;
   if(act==="toggle"){ expandedFriendId=expandedFriendId===id?null:id; if(expandedFriendId!==id) confirmRemoveFriendId=null; renderFriendsList(); }
+  else if(act==="vhist"){
+    toast("📜 Araç geçmişi yükleniyor…");
+    fetch(Api.base+"?action=vehicle_history&hours=24&code="+encodeURIComponent(myCode),{credentials:"include"})
+      .then(r=>r.json())
+      .then(d=>{
+        const pts=(d&&d.points)||[];
+        if(pts.length<2){ toast("Henüz yeterli araç geçmişi yok — kayıt devam ediyor"); return; }
+        let dist=0;
+        for(let i=1;i<pts.length;i++) dist+=haversine(pts[i-1][0],pts[i-1][1],pts[i][0],pts[i][1]);
+        viewingTrack={id:"vehicle-history",startMs:pts[0][2],endMs:pts[pts.length-1][2],distanceMeters:dist,durationMs:Math.max(0,pts[pts.length-1][2]-pts[0][2]),steps:0,points:pts.map(p=>({lat:p[0],lon:p[1],t:p[2],speed:p[3],acc:-1}))};
+        points=viewingTrack.points;
+        switchView("map");
+        renderTrackBtns(); setRouteLines(); refreshRoutePins();
+        setTimeout(()=>{
+          const b2=L.latLngBounds(viewingTrack.points.map(p=>[p.lat,p.lon]));
+          map.fitBounds(b2,{paddingTopLeft:[30,30],paddingBottomRight:[30,230]});
+        },150);
+      })
+      .catch(()=>toast("Araç geçmişi alınamadı"));
+  }
   else if(act==="chat") openChatWith(id);
   else if(act==="map"){
     const f=knownFriends[id]; if(!f) return;

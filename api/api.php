@@ -151,6 +151,18 @@ function initSchema($pdo) {
         created_at BIGINT NOT NULL DEFAULT 0,
         updated_at BIGINT NOT NULL DEFAULT 0
     )");
+    // Araç geçmişi: yoklanan araç konumları burada birikir
+    $pdo->exec("CREATE TABLE IF NOT EXISTS vehicle_points (
+        id $id,
+        code VARCHAR(32) NOT NULL DEFAULT '',
+        device_id VARCHAR(64) NOT NULL DEFAULT '',
+        lat REAL NOT NULL DEFAULT 0,
+        lon REAL NOT NULL DEFAULT 0,
+        gpsts BIGINT NOT NULL DEFAULT 0,
+        speed REAL NOT NULL DEFAULT 0,
+        created_at BIGINT NOT NULL DEFAULT 0
+    )");
+    try { $pdo->exec("CREATE INDEX idx_vp_code_ts ON vehicle_points (code, gpsts)"); } catch (Exception $e) { /* zaten var */ }
     foreach (["last_total_m REAL NOT NULL DEFAULT 0", "last_course INT NOT NULL DEFAULT 0", "last_moving INT NOT NULL DEFAULT 0", "last_park_ms BIGINT NOT NULL DEFAULT 0", "last_alarm VARCHAR(120) NOT NULL DEFAULT ''"] as $col) {
         try { $pdo->exec("ALTER TABLE gps51_links ADD COLUMN $col"); } catch (Exception $e) { /* zaten var */ }
     }
@@ -263,6 +275,14 @@ function gps51LastPos($token, $serverid, $deviceId) {
         }
     }
     return null;
+}
+
+function havM($lat1, $lon1, $lat2, $lon2) {
+    $r = 6371000.0;
+    $p1 = deg2rad($lat1); $p2 = deg2rad($lat2);
+    $dp = deg2rad($lat2 - $lat1); $dl = deg2rad($lon2 - $lon1);
+    $a = sin($dp / 2) ** 2 + cos($p1) * cos($p2) * sin($dl / 2) ** 2;
+    return 2 * $r * asin(min(1.0, sqrt($a)));
 }
 
 /** Kişisel kodu veritabanına kalıcı yazar (cihaz kayıtları silinse bile kod kaybolmaz). */
@@ -741,6 +761,22 @@ try {
                 $link['last_moving'] = !empty($rec['moving']) ? 1 : 0;
                 $link['last_park_ms'] = (int)($rec['parkduration'] ?? 0);
                 $link['last_alarm'] = $alarmTxt;
+                // Geçmiş için noktayı sakla (hareket veya 2 dk geçtiyse)
+                try {
+                    $lp = $pdo->prepare('SELECT lat, lon, gpsts FROM vehicle_points WHERE code = ? ORDER BY gpsts DESC LIMIT 1');
+                    $lp->execute([$code]);
+                    $lastPt = $lp->fetch();
+                    $needPt = true;
+                    if ($lastPt) {
+                        $dPt = havM((float)$lastPt['lat'], (float)$lastPt['lon'], (float)$rec['callat'], (float)$rec['callon']);
+                        $dtPt = $gpsts - (int)$lastPt['gpsts'];
+                        $needPt = ($dPt >= 20 || $dtPt >= 120000 || $dtPt < 0);
+                    }
+                    if ($needPt) {
+                        $pdo->prepare('INSERT INTO vehicle_points (code, device_id, lat, lon, gpsts, speed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+                            ->execute([$code, (string)$link['device_id'], (float)$rec['callat'], (float)$rec['callon'], $gpsts > 0 ? $gpsts : $now, (float)($rec['speed'] ?? 0), $now]);
+                    }
+                } catch (Exception $e) { /* geçmiş kaydı opsiyonel */ }
             }
         }
         out([
@@ -758,6 +794,63 @@ try {
             'gpsts' => (int)$link['last_gps_ts'],
             'ts' => (int)$link['last_fetch'],
         ]);
+    }
+
+    if ($action === 'vehicle_history') {
+        $code = normalizeCode($_GET['code'] ?? ($body['code'] ?? ''));
+        $hours = (int)($_GET['hours'] ?? ($body['hours'] ?? 24));
+        if ($hours < 1) $hours = 1;
+        if ($hours > 168) $hours = 168;
+        if (strlen($code) < 4) err('Geçersiz kod');
+        $now = time() * 1000;
+        $begin = $now - $hours * 3600 * 1000;
+        $points = [];
+        $source = 'ont';
+        // 1) GPS51 gerçek geçmişi (iTrackSafe ile aynı kaynak): tarihleri yazı biçiminde ister
+        try {
+            $st = $pdo->prepare('SELECT * FROM gps51_links WHERE code = ? LIMIT 1');
+            $st->execute([$code]);
+            $link = $st->fetch();
+            if ($link) {
+                $login = gps51Login((string)$link['username'], gps51Crypt((string)$link['pass_enc'], false));
+                if ($login) {
+                    [$tk, $sid] = $login;
+                    $reqBegin = $begin - 12 * 3600 * 1000; // saat dilimi farkına pay bırak
+                    $payload = [
+                        'deviceid' => (string)$link['device_id'],
+                        'begintime' => gmdate('Y-m-d H:i:s', (int)($reqBegin / 1000)),
+                        'endtime' => gmdate('Y-m-d H:i:s', (int)($now / 1000)),
+                    ];
+                    foreach (['https://web.itracksafe.com/webapi', 'https://gps51.com/webapi'] as $base) {
+                        $d = gps51HttpPost($base . '?action=querytracks&token=' . urlencode($tk) . '&extend=self&serverid=' . (int)$sid, $payload);
+                        if ($d && !empty($d['records']) && is_array($d['records'])) {
+                            $gpsPts = [];
+                            foreach ($d['records'] as $rec) {
+                                if (isset($rec['callat'], $rec['callon'])) {
+                                    $ts = (int)($rec['updatetime'] ?? $rec['starttime'] ?? 0);
+                                    if ($ts > 0 && $ts < $reqBegin) continue;
+                                    $gpsPts[] = [(float)$rec['callat'], (float)$rec['callon'], $ts, (float)($rec['speed'] ?? 0)];
+                                }
+                            }
+                            if (count($gpsPts) >= 2) { $points = $gpsPts; $source = 'gps51'; break; }
+                        }
+                    }
+                }
+            }
+        } catch (Exception $e) { /* GPS51 yoksa ONT kaydı kullanılır */ }
+        // 2) ONT'nin kendi kaydettiği araç noktaları
+        if (count($points) < 2) {
+            try {
+                $st = $pdo->prepare('SELECT lat, lon, gpsts, speed FROM vehicle_points WHERE code = ? AND gpsts >= ? ORDER BY gpsts ASC LIMIT 5000');
+                $st->execute([$code, $begin]);
+                $dbPts = [];
+                foreach ($st->fetchAll() as $r) {
+                    $dbPts[] = [(float)$r['lat'], (float)$r['lon'], (int)$r['gpsts'], (float)$r['speed']];
+                }
+                if (count($dbPts) > count($points)) $points = $dbPts;
+            } catch (Exception $e) { /* tablo yoksa boş dön */ }
+        }
+        out(['ok' => true, 'points' => $points, 'source' => $source, 'begin' => $begin, 'end' => $now]);
     }
 
     // Buradan sonrası oturum gerekli

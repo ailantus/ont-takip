@@ -1,2 +1,2 @@
-38
-ONT TAKİP 1.37 — Arkadaş ismine dokununca kart açılır/kapanır
+39
+ONT TAKİP 1.38 — Araç rota geçmişi (bugünkü sürüş haritada)
