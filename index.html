@@ -265,6 +265,15 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
       <div id="mapwrap">
         <div id="map"></div>
         <div class="map-chip" id="statusChip">○ Hazır</div>
+        <div class="map-chip" id="vehicleChip" style="top:58px;display:none;cursor:pointer;background:#fff3b0;">🚗 ▼</div>
+        <div id="vehicleInfoCard" style="display:none;position:absolute;top:102px;left:12px;z-index:600;width:250px;max-width:78vw;background:#fff;border:2px solid var(--ink);border-radius:16px;box-shadow:3px 3px 0 #2b2b2b26;padding:12px;">
+          <div style="font-size:16px;font-weight:900;">🚗 Arabam</div>
+          <div id="vehicleInfoBody" style="font-size:12px;color:var(--gray);margin-top:4px;line-height:1.5;"></div>
+          <div class="btn-row" style="margin-top:8px;">
+            <a class="btn green small" id="vehicleDirBtn" target="_blank" rel="noopener" style="text-decoration:none;">🧭 Yol Tarifi</a>
+            <button class="btn small" id="vehicleShowBtn">🗺 Göster</button>
+          </div>
+        </div>
         <div id="gpsWarn">⚠️ Cihazda konum servisleri kapalı olabilir — tarayıcı/site ayarlarından konumu açın</div>
         <div class="map-controls">
           <button class="mbtn" id="btnCenter" title="Konumuma git" aria-label="Konumuma git">◎</button>
@@ -666,7 +675,40 @@ function updateStats(){
   syncMiniBtn();
   updateChip(); updateInfo();
 }
+let vehicleCardOpen=false;
+function vehicleFriend(){ return Object.values(knownFriends).find(f=>f.code==="vehicle")||null; }
+function refreshVehicleChip(){
+  const chip=$("vehicleChip"), card=$("vehicleInfoCard"), body=$("vehicleInfoBody");
+  const v=vehicleFriend();
+  if(!v){ if(chip) chip.style.display="none"; if(card) card.style.display="none"; vehicleCardOpen=false; return; }
+  if(chip){ chip.style.display=""; chip.textContent=vehicleCardOpen?"🚗 ▲":"🚗 ▼"; }
+  if(card&&body){
+    card.style.display=vehicleCardOpen?"":"none";
+    if(vehicleCardOpen){
+      let dist="";
+      if(currentLoc) dist=" • "+fmtDist(haversine(currentLoc.lat,currentLoc.lon,v.lat,v.lon))+" uzakta";
+      const spd=(v.moving&&v.vspeed)?`Hız: ${Math.round(v.vspeed>300?v.vspeed/1000:v.vspeed)} km/sa<br>`:"";
+      const tot=v.vtotkm?`Toplam: ${fmtDist(v.vtotkm*1000)}<br>`:"";
+      body.innerHTML=`${v.vstat?`<b style="color:var(--ink);">${escapeHtml(v.vstat)}</b><br>`:""}${lastSeenText(v.receivedMs)}${dist}<br>${spd}${tot}${fmtCoord(v.lat)}, ${fmtCoord(v.lon)}`;
+      const dir=$("vehicleDirBtn");
+      if(dir) dir.href=`https://www.google.com/maps/dir/?api=1&destination=${v.lat},${v.lon}`;
+    }
+  }
+}
+document.addEventListener("click",e=>{
+  if(e.target&&e.target.id==="vehicleChip"){
+    vehicleCardOpen=!vehicleCardOpen;
+    refreshVehicleChip();
+    const v=vehicleFriend();
+    if(vehicleCardOpen&&v) map.setView([v.lat,v.lon],Math.max(map.getZoom(),15));
+  }
+  if(e.target&&e.target.id==="vehicleShowBtn"){
+    const v=vehicleFriend();
+    if(v) map.setView([v.lat,v.lon],Math.max(map.getZoom(),16));
+  }
+});
 function updateChip(){
+  refreshVehicleChip();
   const chip=$("statusChip");
   let txt,cls="";
   if(viewingTrack){ txt="📜 Kayıt görüntüleniyor"; cls="yellow"; }

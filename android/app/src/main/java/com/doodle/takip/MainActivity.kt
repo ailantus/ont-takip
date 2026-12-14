@@ -525,6 +525,11 @@ fun DoodleApp(tabRequest: String? = null, peerRequest: String? = null) {
                         justSaved = false
                     },
                     onBackToLive = { viewingTrack = null },
+                    onShowVehicleOnMap = { friend ->
+                        focusPoint = TrackPoint(friend.lat, friend.lon, friend.tsMs, friend.accuracyM)
+                        focusTick++
+                        follow = false
+                    },
                     onShareLocation = { openCurrentLocationShare() },
                     onShareViewingTrack = { viewingTrack?.let { val (s, b) = buildTrackShare(it); shareTextAnyApp(context, s, b) } },
                     onShareAny = {
@@ -546,6 +551,11 @@ fun DoodleApp(tabRequest: String? = null, peerRequest: String? = null) {
             }
             Tab.ARKADASLAR -> {
                 FriendsScreen(
+                    onShowVehicleHistory = { track ->
+                        viewingTrack = track
+                        follow = false
+                        tab = Tab.HARITA
+                    },
                     onShowFriendOnMap = { friend ->
                         focusPoint = TrackPoint(friend.lat, friend.lon, friend.tsMs, friend.accuracyM)
                         focusTick++
@@ -794,9 +804,12 @@ fun MapScreen(
     onBackToLive: () -> Unit,
     onShareLocation: () -> Unit,
     onShareViewingTrack: () -> Unit,
-    onShareAny: () -> Unit
+    onShareAny: () -> Unit,
+    onShowVehicleOnMap: (Friend) -> Unit = {}
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var showVehicleCard by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     LaunchedEffect(viewingTrack?.id) {
         if (viewingTrack != null) expanded = true
     }
@@ -815,8 +828,11 @@ fun MapScreen(
             focusTick = focusTick
         )
 
-        // Durum etiketi (sol üst)
-        Box(modifier = Modifier.align(Alignment.TopStart).padding(12.dp)) {
+        // Durum etiketi (sol üst) + altında araç ikonu
+        Column(
+            modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             when {
                 viewingTrack != null -> StatusChip("📜 Kayıt görüntüleniyor", Ui.SoftYellow, Ui.Ink)
                 isLiveTracking && isPaused -> StatusChip("⏸ Duraklatıldı", Ui.Yellow, Ui.Ink)
@@ -824,6 +840,65 @@ fun MapScreen(
                 justSaved -> StatusChip("✓ Karalama kaydedildi!", Ui.Green, Ui.Ink)
                 friends.isNotEmpty() -> StatusChip("👥 ${friends.size}", Ui.SoftYellow, Ui.Ink)
                 else -> StatusChip("○ Hazır", Color.White, Ui.Ink)
+            }
+            val vehicle = friends.firstOrNull { it.code == "vehicle" }
+            if (vehicle != null) {
+                Box(
+                    modifier = Modifier
+                        .shadow(3.dp, RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Ui.SoftYellow, RoundedCornerShape(14.dp))
+                        .border(2.dp, Ui.Ink, RoundedCornerShape(14.dp))
+                        .clickable {
+                            showVehicleCard = !showVehicleCard
+                            if (showVehicleCard) onShowVehicleOnMap(vehicle)
+                        }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("🚗 ${if (showVehicleCard) "▲" else "▼"}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                }
+                if (showVehicleCard) {
+                    val vdist = current?.let { me ->
+                        val r = FloatArray(1)
+                        android.location.Location.distanceBetween(me.lat, me.lon, vehicle.lat, vehicle.lon, r)
+                        formatDistance(r[0].toDouble())
+                    } ?: ""
+                    Column(
+                        modifier = Modifier
+                            .width(250.dp)
+                            .shadow(5.dp, RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.White, RoundedCornerShape(16.dp))
+                            .border(2.dp, Ui.Ink, RoundedCornerShape(16.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text("🚗 Arabam", fontSize = 16.sp, fontWeight = FontWeight.Black, color = Ui.Ink)
+                        if (vehicle.vehicleStatus.isNotBlank()) {
+                            Text(vehicle.vehicleStatus, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                        }
+                        Text(
+                            "${lastSeenText(vehicle.receivedMs)}${if (vdist.isNotEmpty()) " • $vdist uzakta" else ""}",
+                            fontSize = 12.sp, color = Color(0xFF6B6257)
+                        )
+                        if (vehicle.vehicleMoving && vehicle.vehicleSpeedKmh > 0) {
+                            Text("Hız: ${vehicle.vehicleSpeedKmh.toInt()} km/sa", fontSize = 12.sp, color = Color(0xFF6B6257))
+                        }
+                        if (vehicle.vehicleTotalKm > 0) {
+                            Text("Toplam: ${formatDistance(vehicle.vehicleTotalKm * 1000)}", fontSize = 12.sp, color = Color(0xFF6B6257))
+                        }
+                        Text("${fmtCoord(vehicle.lat)}, ${fmtCoord(vehicle.lon)}", fontSize = 11.sp, color = Color(0xFF8A7F6B), fontFamily = FontFamily.Monospace)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SketchButton("🧭 Yol Tarifi", Ui.Green, modifier = Modifier.weight(1f), fontSize = 12, heightDp = 38) {
+                                openDirections(context, vehicle.lat, vehicle.lon)
+                            }
+                            SketchButton("🗺 Göster", Color.White, modifier = Modifier.weight(1f), fontSize = 12, heightDp = 38) {
+                                onShowVehicleOnMap(vehicle)
+                            }
+                        }
+                    }
+                }
             }
         }
 

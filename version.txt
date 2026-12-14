@@ -1,2 +1,2 @@
-39
-ONT TAKİP 1.38 — Araç rota geçmişi (bugünkü sürüş haritada)
+40
+ONT TAKİP 1.39 — Haritada kişi sayısının altında araç ikonu
