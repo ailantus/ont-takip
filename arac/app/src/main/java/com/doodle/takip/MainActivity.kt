@@ -538,8 +538,8 @@ fun VehicleApp() {
                 val f = fetchVehicle(entry)
                 if (f != null) {
                     vehicleMap = vehicleMap + (keyOf(entry) to f)
-                    if (!centeredOnce && selected != null && keyOf(entry) == keyOf(selected)) {
-                        centeredOnce = true
+                    // Araba konumu hep ortalı: her güncellemede seçili araca ortala (rota görünümünde değilse)
+                    if (historyId == null && selected != null && keyOf(entry) == keyOf(selected)) {
                         focusPoint = TrackPoint(f.lat, f.lon, f.tsMs, f.accuracyM)
                         focusTick++
                     }
@@ -582,6 +582,7 @@ fun VehicleApp() {
 
     fun focusVehicle() {
         val v = selectedFriend ?: return
+        historyPoints = emptyList(); historyId = null
         focusPoint = TrackPoint(v.lat, v.lon, v.tsMs, v.accuracyM)
         focusTick++
     }
