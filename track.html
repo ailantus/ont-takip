@@ -142,7 +142,7 @@ async function api(action, payload){
 }
 function ensureMap(){
   if(map) return;
-  map=L.map("map",{zoomControl:false}).setView([41.042,28.9178],15);
+  map=L.map("map",{zoomControl:false}).setView([41.042,28.9178],17);
   L.control.zoom({position:"bottomright"}).addTo(map);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);
 }
@@ -195,7 +195,7 @@ async function refreshLatest(){
       ensureMap();
       if(!marker){
         marker=L.marker([d.lat,d.lon],{icon:carIcon(d.course)}).addTo(map);
-        map.setView([d.lat,d.lon],15);
+        map.setView([d.lat,d.lon],17);
       }else{
         marker.setLatLng([d.lat,d.lon]);
         marker.setIcon(carIcon(d.course));
@@ -372,7 +372,7 @@ $("logoutBtn").addEventListener("click",()=>{
   $("statusLine").textContent="Çıkış yapıldı. Takip için giriş yapın…";
   $("vehicleInfo").textContent="Araç seçin…";
 });
-$("gotoBtn").addEventListener("click",()=>{ if(latestPos&&latestPos.lat&&map) map.setView([latestPos.lat,latestPos.lon],Math.max(map.getZoom(),16)); });
+$("gotoBtn").addEventListener("click",()=>{ if(latestPos&&latestPos.lat&&map) map.setView([latestPos.lat,latestPos.lon],Math.max(map.getZoom(),17)); });
 $("renameBtn").addEventListener("click",async()=>{
   const code=getCode(), name=$("plateInput").value.trim();
   if(!code||!selectedDeviceId||!name){ $("appErr").textContent="Önce araç seçin ve plaka yazın"; return; }

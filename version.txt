@@ -1,2 +1,2 @@
-47
-ONT TAKİP 1.46 — Pin tam noktada, araç konumu daha anlık
+48
+ONT TAKİP 1.47 — Harita daha yakın açılıyor

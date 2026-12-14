@@ -196,7 +196,7 @@ fun DoodleMap(
                 setBuiltInZoomControls(false)
                 minZoomLevel = 3.0
                 maxZoomLevel = 19.0
-                controller.setZoom(15.0)
+                controller.setZoom(17.0)
                 // Açılışta kendi konumundan başla (yoksa İstanbul varsayılanı)
                 val startPt = current?.let { GeoPoint(it.lat, it.lon) } ?: GeoPoint(41.0082, 28.9784)
                 controller.setCenter(startPt)
@@ -208,6 +208,8 @@ fun DoodleMap(
                 if (fid != null && points.size >= 2 && mv.width > 100) {
                     viewHolder.lastFitId = fid
                     fitRoute(mv, points.map { GeoPoint(it.lat, it.lon) })
+                } else if (mv.zoomLevel < 17.0) {
+                    mv.controller.setZoom(17.0)
                 }
             }
 
@@ -337,7 +339,7 @@ fun DoodleMap(
             if (!focusPending && fitTrackId == null && current != null && !viewHolder.centeredOnce) {
                 viewHolder.centeredOnce = true
                 mv.controller.setCenter(GeoPoint(current.lat, current.lon))
-                if (mv.zoomLevel < 16.0) mv.controller.setZoom(16.5)
+                if (mv.zoomLevel < 17.0) mv.controller.setZoom(17.5)
             }
 
             // Arkadaşa odaklanma isteği: tam konumu ortala + zoom (animasyon ezilmesi yok)
@@ -347,7 +349,7 @@ fun DoodleMap(
                 focusPoint?.let {
                     mv.controller.stopAnimation(true)
                     mv.controller.setCenter(GeoPoint(it.lat, it.lon))
-                    mv.controller.setZoom(16.5)
+                    mv.controller.setZoom(17.5)
                 }
             }
 
@@ -363,7 +365,7 @@ fun DoodleMap(
                 val target = current ?: points.lastOrNull()
                 if (target != null) {
                     mv.controller.animateTo(GeoPoint(target.lat, target.lon))
-                    if (mv.zoomLevel < 16.0) mv.controller.setZoom(16.5)
+                    if (mv.zoomLevel < 17.0) mv.controller.setZoom(17.5)
                 }
             }
 
