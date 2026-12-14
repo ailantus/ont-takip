@@ -828,7 +828,7 @@ object FriendsManager {
         if (!sharing.value || appCtx == null) return
         // Düşük hassasiyetli düzeltmeler yanlış konum göstermesin;
         // ama GPS olmayan yerde (kapalı alan) 2 dk'dan uzun süre hiç yayın yoksa GSM/ağ konumuna düş
-        if (p.accuracyM > 150f && lastPublishedMs != 0L && System.currentTimeMillis() - lastPublishedMs < 120_000) return
+        if (p.accuracyM > 100f && lastPublishedMs != 0L && System.currentTimeMillis() - lastPublishedMs < 120_000) return
         val now = System.currentTimeMillis()
         val results = FloatArray(1)
         Location.distanceBetween(lastPublishedLat, lastPublishedLon, p.lat, p.lon, results)

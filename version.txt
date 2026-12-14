@@ -1,2 +1,2 @@
-29
-ONT TAKİP 1.28 — Çevrimiçi göstergesi düzeltildi (nabız 2 dk, eşik 10 dk)
+30
+ONT TAKİP 1.29 — GSM/GPS kaynaklı konum sıçraması filtresi

@@ -786,7 +786,8 @@ function onPosition(pos){
     if(last){
       const d=haversine(last.lat,last.lon,p.lat,p.lon);
       const dt=(p.t-last.t)/1000;
-      if(p.acc>150 && points.length>0){ updateStats(); return; }
+      if(p.acc>100 && points.length>0){ updateStats(); return; }
+      if(dt>=0 && dt<=10 && d>300){ updateStats(); return; } // GSM/GPS teleport filtresi
       if(d<3 && dt<5){ updateStats(); return; }
       if(dt>0 && d/dt<70){
         distance+=d;
@@ -1186,6 +1187,7 @@ const Friends={
   },
   maybePublish(p){
     if(!sharing) return;
+    if(p.acc>100 && lastPub.t && Date.now()-lastPub.t<120000) return;
     const now=Date.now();
     const moved=lastPub.t?haversine(lastPub.lat,lastPub.lon,p.lat,p.lon):Infinity;
     if(now-lastPub.t<60000) return;

@@ -8,6 +8,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.location.Location
+import android.location.LocationManager
 import android.os.Build
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,6 +49,7 @@ object TrackerState {
     val currentSpeedKmh = MutableStateFlow(0.0)
     val steps = MutableStateFlow(0)
 
+    @Volatile private var lastGpsFixMs = 0L
     private var pausedAccumulatedMs = 0L
     private var pausedAtMs = 0L
     private var finished = false
@@ -174,11 +176,16 @@ object TrackerState {
             accuracyM = if (loc.hasAccuracy()) loc.accuracy else -1f
         )
         currentLocation.value = p
+        val isNetworkProvider = loc.provider == LocationManager.NETWORK_PROVIDER
+        if (loc.provider == LocationManager.GPS_PROVIDER) lastGpsFixMs = p.timeMs
         // Arkadaş paylaşımı açıksa konumu yayınla (kendi içinde kısma var)
         FriendsManager.maybePublish(p)
         if (!isTracking.value || isPaused.value) return
+        // GSM/ağ kaynaklı nokta yakın zamanda GPS varken rotaya eklenmez (konum sıçraması yapar);
+        // GPS hiç yoksa GSM konumu yine de kullanılır
+        if (isNetworkProvider && points.value.isNotEmpty() && p.timeMs - lastGpsFixMs < 60_000) return
         // Çok düşük doğruluklu ilk/sallanan noktaları rotaya ekleme (işaretçi yine de güncellenir)
-        if (p.accuracyM > 150f && points.value.isNotEmpty()) return
+        if (p.accuracyM > 100f && points.value.isNotEmpty()) return
 
         val pts = points.value
         val last = pts.lastOrNull()
@@ -190,6 +197,8 @@ object TrackerState {
         Location.distanceBetween(last.lat, last.lon, p.lat, p.lon, results)
         val d = results[0].toDouble()
         val dtSec = (p.timeMs - last.timeMs) / 1000.0
+        // İmkânsız sıçrama (teleport): kısa sürede 300 m+ atlama rotaya eklenmez
+        if (dtSec in 0.0..10.0 && d > 300.0) return
         // Hareketsizlik titreşimini ele: 3 m'den yakın ve 1 sn'den kısa noktaları ekleme
         if (d < 3.0 && dtSec < 5.0) {
             // Hızı yine de güncelle (cihaz hızı veriyorsa)
