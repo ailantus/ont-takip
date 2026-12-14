@@ -15,6 +15,8 @@
   .sub{font-size:13px;color:#6B6257}
   #map{height:52vh;min-height:340px;border-top:2px solid #2B2B2B;border-bottom:2px solid #2B2B2B}
   .panel{margin:12px;padding:14px;background:#fff;border:2px solid #2B2B2B;border-radius:18px;box-shadow:4px 4px 0 #2b2b2b26}
+  #sideMenu{position:fixed;top:78px;right:10px;width:min(340px,92vw);max-height:calc(100vh - 92px);max-height:calc(100dvh - 92px);overflow-y:auto;z-index:1200;display:none}
+  #sideMenu .panel{margin:0 0 10px}
   .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
   .chip{padding:7px 12px;border-radius:999px;border:2px solid #2B2B2B;background:#fff;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit}
   .chip.sel{background:#FFD93D}
@@ -44,7 +46,8 @@
 
 <div id="map"></div>
 
-<div class="panel toggleable" id="accountPanel" style="display:none;">
+<div id="sideMenu">
+<div class="panel" id="accountPanel">
   <div style="font-weight:900;font-size:16px;">👤 Hesap ile takip</div>
   <div class="info" style="font-size:12px;">Araçlarınız hesabınızla otomatik gelir; kod gerekmez.</div>
   <div id="accNameWrap" style="display:none;"><label class="flabel" for="accName">AD SOYAD</label><input id="accName" type="text"></div>
@@ -59,7 +62,7 @@
   <div class="err" id="accErr"></div>
 </div>
 
-<div class="panel toggleable" style="display:none;">
+<div class="panel">
   <div class="chips" id="vehicleChips"></div>
   <div class="info" id="vehicleInfo">Araç seçin…</div>
   <div class="row">
@@ -75,6 +78,7 @@
     <button class="btn red" id="removeBtn">🗑 Aracı Kaldır</button>
   </div>
   <div class="err" id="appErr"></div>
+</div>
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -208,7 +212,7 @@ function escapeHtml(s){
 let panelsOpen=false;
 $("gearBtn").addEventListener("click",()=>{
   panelsOpen=!panelsOpen;
-  document.querySelectorAll(".panel.toggleable").forEach(p=>p.style.display=panelsOpen?"":"none");
+  $("sideMenu").style.display=panelsOpen?"block":"none";
   $("gearBtn").style.transform=panelsOpen?"rotate(45deg)":"";
 });
 let regMode=false;
