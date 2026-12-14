@@ -1,3 +1,3 @@
-18
-1.17
-ONT ARAÇ 1.17 — Yakıt türü + Petrol Ofisi fiyatlarıyla sarfiyat hesabı
+19
+1.18
+ONT ARAÇ 1.18 — Yakıt kaydedince alan kapanır

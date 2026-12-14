@@ -257,6 +257,7 @@ fun VehicleApp() {
     var fuelTypeSel by remember { mutableStateOf("benzin") }
     var fuelInput by remember { mutableStateOf("") }
     var fuelPrices by remember { mutableStateOf<JSONObject?>(null) }
+    var openFuel by remember { mutableStateOf(false) }
     var historyId by remember { mutableStateOf<String?>(null) }
     var focusPoint by remember { mutableStateOf<TrackPoint?>(null) }
     var focusTick by remember { mutableIntStateOf(0) }
@@ -487,6 +488,7 @@ fun VehicleApp() {
         plateInput = selected?.label ?: ""
         fuelTypeSel = selected?.fuelType?.takeIf { it == "benzin" || it == "dizel" || it == "lpg" } ?: "benzin"
         fuelInput = selected?.fuelL100?.takeIf { it > 0f }?.let { if (it == it.toInt().toFloat()) it.toInt().toString() else it.toString() } ?: ""
+        openFuel = false
         val nowC = java.util.Calendar.getInstance()
         calYear = nowC.get(java.util.Calendar.YEAR); calMonth = nowC.get(java.util.Calendar.MONTH)
         calDayKm = emptyMap()
@@ -916,8 +918,15 @@ fun VehicleApp() {
                     }
                     Text("• işareti kayıt olan günleri gösterir. Güne dokununca popup açılır.", fontSize = 11.sp, color = Color(0xFF8A7F6B))
                     Spacer(Modifier.height(8.dp))
-                    Text("⛽ Yakıt", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { openFuel = !openFuel },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("⛽ Yakıt", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ui.Ink, modifier = Modifier.weight(1f))
+                        Text("⚙", modifier = Modifier.rotate(if (openFuel) 45f else 0f), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                    }
                     Spacer(Modifier.height(6.dp))
+                    if (openFuel) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (ft in listOf("benzin" to "Benzin", "dizel" to "Dizel", "lpg" to "LPG")) {
                             val sel = fuelTypeSel == ft.first
@@ -954,6 +963,7 @@ fun VehicleApp() {
                                         })
                                         val updated = vehicles.map { if (keyOf(it) == keyOf(entry)) it.copy(fuelType = fuelTypeSel, fuelL100 = l100) else it }
                                         saveVehicles(updated, keyOf(entry))
+                                        openFuel = false
                                         Toast.makeText(context, "⛽ Yakıt kaydedildi", Toast.LENGTH_SHORT).show()
                                     } catch (e: Exception) {
                                         Toast.makeText(context, "Kaydedilemedi: ${e.message}", Toast.LENGTH_LONG).show()
@@ -964,6 +974,7 @@ fun VehicleApp() {
                         SketchButton("↻ Fiyatları Güncelle", Color.White, modifier = Modifier.weight(1f), fontSize = 12, heightDp = 42) {
                             fetchFuelPrices(true)
                         }
+                    }
                     }
                     run {
                         val fp = fuelPrices
