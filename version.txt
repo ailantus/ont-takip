@@ -1,2 +1,2 @@
-31
-ONT TAKİP 1.30 — Düşük güç tüketimi (uyarlanabilir yoklama ve GPS aralığı)
+32
+ONT TAKİP 1.31 — Arkadaşı haritada göster tam konumu ortalıyor

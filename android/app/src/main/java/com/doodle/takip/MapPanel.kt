@@ -332,17 +332,18 @@ fun DoodleMap(
             // Arkadaş odağı istenmişse onu ezme: önce açılış ortalaması, sonra arkadaş odağı
             if (!focusPending && fitTrackId == null && current != null && !viewHolder.centeredOnce) {
                 viewHolder.centeredOnce = true
-                mv.controller.animateTo(GeoPoint(current.lat, current.lon))
+                mv.controller.setCenter(GeoPoint(current.lat, current.lon))
                 if (mv.zoomLevel < 16.0) mv.controller.setZoom(16.5)
             }
 
-            // Arkadaşa odaklanma isteği (en son uygulanır, kazanır)
+            // Arkadaşa odaklanma isteği: tam konumu ortala + zoom (animasyon ezilmesi yok)
             if (focusPending) {
                 viewHolder.lastFocusTick = focusTick
                 viewHolder.centeredOnce = true
                 focusPoint?.let {
-                    mv.controller.animateTo(GeoPoint(it.lat, it.lon))
-                    if (mv.zoomLevel < 15.0) mv.controller.setZoom(15.5)
+                    mv.controller.stopAnimation(true)
+                    mv.controller.setCenter(GeoPoint(it.lat, it.lon))
+                    mv.controller.setZoom(16.5)
                 }
             }
 
