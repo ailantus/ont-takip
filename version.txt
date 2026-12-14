@@ -1,2 +1,2 @@
-42
-ONT TAKİP 1.41 — Araç pini 🚗 simgesi düzeltildi
+43
+ONT TAKİP 1.42 — iTrackSafe bağlantısı kaldırıldı, araç kendi sunucumuzdan

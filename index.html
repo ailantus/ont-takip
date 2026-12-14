@@ -347,15 +347,8 @@ label.flabel{display:block; font-size:11px; font-weight:700; color:var(--gray2);
 
       <div class="card">
         <div style="font-size:16px;font-weight:700;">🚗 Arabam (GPS cihazı)</div>
-        <div id="gps51Status" style="font-size:13px;color:var(--gray);margin:4px 0 10px;">iTrackSafe hesabınızı girin; araç konumunuz haritada görünsün</div>
-        <label class="flabel" for="gps51User">iTrackSafe kullanıcı adı</label>
-        <input type="text" id="gps51User" autocomplete="username" style="width:100%;">
-        <label class="flabel" for="gps51Pass" style="margin-top:8px;">iTrackSafe şifresi</label>
-        <input type="password" id="gps51Pass" autocomplete="current-password" style="width:100%;">
-        <label class="flabel" for="gps51Device" style="margin-top:8px;">Cihaz ID (örn: 34BAS569)</label>
-        <input type="text" id="gps51Device" style="width:100%;">
+        <div id="gps51Status" style="font-size:13px;color:var(--gray);margin:4px 0 10px;">Araç bağlantısı yok</div>
         <div class="btn-row" style="margin-top:10px;">
-          <button class="btn green small" id="gps51LinkBtn">🚗 Aracı Bağla</button>
           <button class="btn small" id="gps51UnlinkBtn" style="display:none;">Bağlantıyı Kes</button>
         </div>
       </div>
@@ -1900,27 +1893,9 @@ $("shareMyCodeBtn").addEventListener("click",()=>{
 });
 function refreshVehicleUI(){
   const st=$("gps51Status"), un=$("gps51UnlinkBtn");
-  if(st) st.textContent=vehicleLinked?("🟢 Bağlı: "+vehicleDevice+" — araç haritada görünür"):"iTrackSafe hesabınızı girin; araç konumunuz haritada görünsün";
+  if(st) st.textContent=vehicleLinked?("🟢 Bağlı: "+vehicleDevice+" — araç kendi sunucumuzdan takip ediliyor"):"Araç bağlantısı yok";
   if(un) un.style.display=vehicleLinked?"":"none";
-  const dv=$("gps51Device"); if(dv&&vehicleLinked&&!dv.value) dv.value=vehicleDevice;
 }
-$("gps51LinkBtn").addEventListener("click",async()=>{
-  const user=$("gps51User").value.trim(), pass=$("gps51Pass").value, dev=$("gps51Device").value.trim();
-  if(!user||!pass||!dev){ toast("Kullanıcı adı, şifre ve cihaz ID gerekli"); return; }
-  if(!myCode){ toast("Kod henüz hazır değil"); return; }
-  $("gps51LinkBtn").disabled=true;
-  try{
-    const d=await Api.call("gps51_set",{code:myCode,username:user,password:pass,deviceid:dev},false);
-    vehicleLinked=true; vehicleDevice=dev;
-    store.set("ont_gps51_linked",true); store.set("ont_gps51_device",dev);
-    refreshVehicleUI();
-    if(sharing) Friends.pollOnce();
-    toast("🚗 Araç bağlandı — haritada görünecek");
-  }catch(e){
-    toast("Bağlantı başarısız: "+(e.message||e));
-  }
-  $("gps51LinkBtn").disabled=false;
-});
 $("gps51UnlinkBtn").addEventListener("click",async()=>{
   try{ await Api.call("gps51_unlink",{code:myCode},false); }catch(e){}
   vehicleLinked=false; vehicleDevice="";
