@@ -9,11 +9,11 @@
 <style>
   *{box-sizing:border-box}
   body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#FFF6E5;color:#2B2B2B}
-  header{padding:14px 16px 8px;display:flex;align-items:center;gap:10px}
+  header{padding:12px 16px;display:flex;align-items:center;gap:10px;position:relative;z-index:1100;background:rgba(255,246,229,.94);border-bottom:2px solid #2B2B2B}
   .logo{width:48px;height:48px;border-radius:14px;background:#FFD93D;border:2px solid #2B2B2B;display:flex;align-items:center;justify-content:center;font-size:24px;transform:rotate(-4deg)}
   h1{font-size:22px;margin:0}
   .sub{font-size:13px;color:#6B6257}
-  #map{height:52vh;min-height:340px;border-top:2px solid #2B2B2B;border-bottom:2px solid #2B2B2B}
+  #map{position:fixed;inset:0;height:100vh;height:100dvh;z-index:0}
   .panel{margin:12px;padding:14px;background:#fff;border:2px solid #2B2B2B;border-radius:18px;box-shadow:4px 4px 0 #2b2b2b26}
   #sideMenu{position:fixed;top:78px;right:10px;width:min(340px,92vw);max-height:calc(100vh - 92px);max-height:calc(100dvh - 92px);overflow-y:auto;z-index:1200;display:none}
   #sideMenu .panel{margin:0 0 10px}
@@ -142,7 +142,8 @@ async function api(action, payload){
 }
 function ensureMap(){
   if(map) return;
-  map=L.map("map").setView([41.042,28.9178],15);
+  map=L.map("map",{zoomControl:false}).setView([41.042,28.9178],15);
+  L.control.zoom({position:"bottomright"}).addTo(map);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);
 }
 function carIcon(course){
