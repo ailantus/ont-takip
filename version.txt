@@ -1,2 +1,2 @@
-40
-ONT TAKİP 1.39 — Haritada kişi sayısının altında araç ikonu
+41
+ONT TAKİP 1.40 — Araç kısayolunda Göster kartı kapatıp haritayı gösterir

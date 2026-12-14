@@ -894,6 +894,7 @@ fun MapScreen(
                                 openDirections(context, vehicle.lat, vehicle.lon)
                             }
                             SketchButton("🗺 Göster", Color.White, modifier = Modifier.weight(1f), fontSize = 12, heightDp = 38) {
+                                showVehicleCard = false
                                 onShowVehicleOnMap(vehicle)
                             }
                         }

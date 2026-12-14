@@ -705,6 +705,8 @@ document.addEventListener("click",e=>{
   if(e.target&&e.target.id==="vehicleShowBtn"){
     const v=vehicleFriend();
     if(v) map.setView([v.lat,v.lon],Math.max(map.getZoom(),16));
+    vehicleCardOpen=false;
+    refreshVehicleChip();
   }
 });
 function updateChip(){
