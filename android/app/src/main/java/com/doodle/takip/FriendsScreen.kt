@@ -162,6 +162,7 @@ fun FriendsScreen(
     var openPeerId by remember(initialOpenPeerId) { mutableStateOf(initialOpenPeerId) }
     var confirmRemoveId by remember { mutableStateOf<String?>(null) }
     var confirmRemoveCode by remember { mutableStateOf<String?>(null) }
+    var openFriendId by remember { mutableStateOf<String?>(null) } // isme dokununca açılır/kapanır
     var period by remember { mutableIntStateOf(0) } // 0 günlük, 1 haftalık, 2 aylık
     val dailySteps by StepStore.daily.collectAsState()
 
@@ -674,8 +675,15 @@ fun FriendsScreen(
                     }
                 } ?: ""
                 val stale = now - friend.receivedMs > 10 * 60 * 1000
-                SketchCard(onClick = { if (friend.code != "vehicle") openPeerId = friend.id }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                val cardOpen = openFriendId == friend.id
+                SketchCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            openFriendId = if (cardOpen) null else friend.id
+                            if (!cardOpen) confirmRemoveId = null
+                        },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         AvatarDot(friend.name, Color(friendColorForId(friend.id)))
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
@@ -717,8 +725,9 @@ fun FriendsScreen(
                                 )
                             }
                         }
-                        Text("💬", fontSize = 22.sp)
+                        Text(if (cardOpen) "▲" else "▼", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
                     }
+                    if (cardOpen) {
                     Spacer(Modifier.height(10.dp))
                     if (confirmRemoveId == friend.id) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -749,6 +758,7 @@ fun FriendsScreen(
                                 confirmRemoveId = friend.id
                             }
                         }
+                    }
                     }
                 }
             }

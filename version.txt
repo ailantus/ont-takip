@@ -1,2 +1,2 @@
-37
-ONT TAKİP 1.36 — Araç bilgileri: durum, park süresi, toplam km, hız
+38
+ONT TAKİP 1.37 — Arkadaş ismine dokununca kart açılır/kapanır
