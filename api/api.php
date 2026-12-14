@@ -151,7 +151,7 @@ function initSchema($pdo) {
         created_at BIGINT NOT NULL DEFAULT 0,
         updated_at BIGINT NOT NULL DEFAULT 0
     )");
-    foreach (['last_total_m REAL NOT NULL DEFAULT 0', 'last_course INT NOT NULL DEFAULT 0', 'last_moving INT NOT NULL DEFAULT 0', 'last_park_ms BIGINT NOT NULL DEFAULT 0', 'last_alarm VARCHAR(120) NOT NULL DEFAULT \'\'] as $col) {
+    foreach (["last_total_m REAL NOT NULL DEFAULT 0", "last_course INT NOT NULL DEFAULT 0", "last_moving INT NOT NULL DEFAULT 0", "last_park_ms BIGINT NOT NULL DEFAULT 0", "last_alarm VARCHAR(120) NOT NULL DEFAULT ''"] as $col) {
         try { $pdo->exec("ALTER TABLE gps51_links ADD COLUMN $col"); } catch (Exception $e) { /* zaten var */ }
     }
     // Kalıcı kod kaydı: her kişisel kod buraya yazılır, cihaz silinse bile kaybolmaz
