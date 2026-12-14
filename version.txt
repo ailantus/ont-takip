@@ -1,2 +1,2 @@
-45
-ONT TAKİP 1.44 — Menüler çark ikonu ile açılır/kapanır, komple kapanır
+46
+ONT TAKİP 1.45 — Yazı alanları klavye açılınca görünür (ime düzeltmesi)

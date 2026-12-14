@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -242,6 +243,14 @@ fun VehicleApp() {
     var regMode by remember { mutableStateOf(false) }
     var accBusy by remember { mutableStateOf(false) }
     var accError by remember { mutableStateOf("") }
+    var openAdd by remember { mutableStateOf(false) }
+    var addTraccar by remember { mutableStateOf(true) }
+    var addDeviceId by remember { mutableStateOf("") }
+    var addPlate by remember { mutableStateOf("") }
+    var addSim by remember { mutableStateOf("") }
+    var addUser by remember { mutableStateOf("") }
+    var addPass by remember { mutableStateOf("") }
+    var addUrl by remember { mutableStateOf("https://82.70.251.87") }
     val scope = rememberCoroutineScope()
 
     fun keyOf(e: VehicleEntry) = e.code + "|" + e.deviceId
@@ -483,7 +492,7 @@ fun VehicleApp() {
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-    Column(modifier = Modifier.fillMaxSize().background(Ui.Paper).statusBarsPadding().navigationBarsPadding()) {
+    Column(modifier = Modifier.fillMaxSize().background(Ui.Paper).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -773,6 +782,83 @@ fun VehicleApp() {
                         "Düğmeye basınca mesaj uygulaması komut hazır açılır; göndermek için orada Gönder'e basın.",
                         fontSize = 11.sp, color = Color(0xFF8A7F6B)
                     )
+                }
+            }
+        }
+
+        // Araç Ekle — ayrı menü (kod hesap girişinden otomatik gelir, kodsuz)
+        SketchCard {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { openAdd = !openAdd },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("➕ Araç Ekle", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                        Text("Aracınız hesabınıza eklenir", fontSize = 12.sp, color = Color(0xFF6B6257))
+                    }
+                    Text("⚙", modifier = Modifier.rotate(if (openAdd) 45f else 0f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                }
+                if (openAdd) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SketchButton("Traccar (Bizim Sunucu)", if (addTraccar) Ui.Blue else Color.White, if (addTraccar) Color.White else Ui.Ink, modifier = Modifier.weight(1f), fontSize = 12, heightDp = 40) { addTraccar = true }
+                        SketchButton("GPS51 / iTrackSafe", if (!addTraccar) Ui.Blue else Color.White, if (!addTraccar) Color.White else Ui.Ink, modifier = Modifier.weight(1f), fontSize = 12, heightDp = 40) { addTraccar = false }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(value = addDeviceId, onValueChange = { addDeviceId = it.take(32) }, label = { Text("Cihaz ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(value = addPlate, onValueChange = { addPlate = it.take(32) }, label = { Text("Plaka") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(value = addSim, onValueChange = { addSim = it.take(20) }, label = { Text("Cihaz SIM numarası") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    if (addTraccar) {
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedTextField(value = addUrl, onValueChange = { addUrl = it.take(200) }, label = { Text("Traccar adresi") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(value = addUser, onValueChange = { addUser = it.take(100) }, label = { Text(if (addTraccar) "Traccar kullanıcı e-postası" else "GPS51 kullanıcı adı") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = addPass, onValueChange = { addPass = it.take(100) },
+                        label = { Text("Parola") }, singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SketchButton("➕ Aracı Ekle", Ui.Green, modifier = Modifier.fillMaxWidth(), fontSize = 14, heightDp = 44) {
+                        val code = AccountSync.savedMyCode()
+                        val nd = addDeviceId.trim()
+                        if (code.isEmpty()) {
+                            Toast.makeText(context, "Önce giriş yapın", Toast.LENGTH_LONG).show()
+                        } else if (nd.isEmpty() || addUser.isBlank() || addPass.isBlank()) {
+                            Toast.makeText(context, "Cihaz ID, kullanıcı adı ve parola gerekli", Toast.LENGTH_LONG).show()
+                        } else {
+                            scope.launch {
+                                try {
+                                    if (addTraccar) {
+                                        AccountSync.dbPostAuth("traccar_set", JSONObject().apply {
+                                            put("code", code); put("url", addUrl.trim()); put("username", addUser.trim()); put("password", addPass); put("deviceid", nd); put("name", addPlate.trim())
+                                        })
+                                    } else {
+                                        AccountSync.dbPostAuth("gps51_set", JSONObject().apply {
+                                            put("code", code); put("username", addUser.trim()); put("password", addPass); put("deviceid", nd); put("name", addPlate.trim())
+                                        })
+                                    }
+                                    mergeFromServer(code)
+                                    // SIM bilgisini yerelde sakla (SMS menüsü için)
+                                    if (addSim.isNotBlank()) {
+                                        val updated = vehicles.map { if (it.deviceId == nd) it.copy(sim = addSim.trim()) else it }
+                                        saveVehicles(updated, selectedKey.ifBlank { updated.firstOrNull { it.deviceId == nd }?.let { keyOf(it) } ?: "" })
+                                    }
+                                    addDeviceId = ""; addPlate = ""; addSim = ""; addUser = ""; addPass = ""
+                                    openAdd = false
+                                    Toast.makeText(context, "🚗 Araç hesabınıza eklendi", Toast.LENGTH_SHORT).show()
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, "Eklenemedi: ${e.message}", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

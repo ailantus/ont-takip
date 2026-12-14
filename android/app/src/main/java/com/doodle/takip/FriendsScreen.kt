@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -214,7 +216,8 @@ fun FriendsScreen(
     Column(
         modifier = Modifier.fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(16.dp)
+            .imePadding(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         SketchCard {
@@ -224,7 +227,7 @@ fun FriendsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("👤 Kodum ve Hesabım", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink, modifier = Modifier.weight(1f))
-                Text(if (openCode) "▲" else "▼", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                Text("⚙", modifier = Modifier.rotate(if (openCode) 45f else 0f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
             }
             if (openCode) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -410,14 +413,14 @@ fun FriendsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("🚗 34BAS569 (GPS cihazı)", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                        Text("🚗 Aracım (GPS cihazı)", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
                         Text(
                             if (linked) "🟢 Bağlı: $linkedDevice — araç kendi sunucumuzdan takip ediliyor"
                             else "Araç bağlantısı yok",
                             fontSize = 13.sp, color = Color(0xFF6B6257)
                         )
                     }
-                    Text(if (openVehicle) "▲" else "▼", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                    Text("⚙", modifier = Modifier.rotate(if (openVehicle) 45f else 0f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
                 }
                 if (openVehicle && linked) {
                     Spacer(Modifier.height(8.dp))
@@ -446,7 +449,7 @@ fun FriendsScreen(
                         fontSize = 13.sp, color = Color(0xFF6B6257)
                     )
                 }
-                Text(if (openShare) "▲" else "▼", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                Text("⚙", modifier = Modifier.rotate(if (openShare) 45f else 0f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
             }
             if (openShare) {
             Spacer(Modifier.height(10.dp))
@@ -476,7 +479,7 @@ fun FriendsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("🏆 Adım Yarışı", fontSize = 17.sp, fontWeight = FontWeight.Black, color = Ui.Ink, modifier = Modifier.weight(1f))
-                Text(if (openSteps) "▲" else "▼", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                Text("⚙", modifier = Modifier.rotate(if (openSteps) 45f else 0f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
             }
             if (openSteps) {
             Spacer(Modifier.height(8.dp))
@@ -565,7 +568,7 @@ fun FriendsScreen(
                         fontSize = 12.sp, color = Color(0xFF6B6257)
                     )
                 }
-                Text(if (openAdd) "▲" else "▼", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                Text("⚙", modifier = Modifier.rotate(if (openAdd) 45f else 0f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
             }
             if (openAdd) {
             Spacer(Modifier.height(8.dp))
@@ -598,7 +601,7 @@ fun FriendsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("Arkadaşların (${friendList.size + pendingSubs.size})", fontSize = 17.sp, fontWeight = FontWeight.Black, color = Ui.Ink, modifier = Modifier.weight(1f))
-            Text(if (openFriends) "▲" else "▼", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+            Text("⚙", modifier = Modifier.rotate(if (openFriends) 45f else 0f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
         }
         if (openFriends) {
         if (friendList.isEmpty() && pendingSubs.isEmpty()) {
@@ -681,7 +684,7 @@ fun FriendsScreen(
                                 )
                             }
                         }
-                        Text(if (cardOpen) "▲" else "▼", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                        Text("⚙", modifier = Modifier.rotate(if (cardOpen) 45f else 0f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
                     }
                     if (cardOpen) {
                     Spacer(Modifier.height(10.dp))
@@ -978,7 +981,7 @@ private fun ChatView(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
+        modifier = Modifier.fillMaxSize().padding(16.dp).imePadding(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         SketchCard(bg = Ui.SoftYellow) {
