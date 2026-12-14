@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -49,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -465,6 +467,60 @@ fun VehicleApp() {
 
     LaunchedEffect(Unit) {
         if (!hasPermission) permissionLauncher.launch(permissionList())
+    }
+
+    // GitHub'dan yeni sürüm var mı denetle (ana uygulama ile aynı sistem)
+    var updateAvailable by remember { mutableStateOf(false) }
+    var updateVersionName by remember { mutableStateOf("") }
+    var updateDismissed by remember { mutableStateOf(false) }
+    var downloading by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        try {
+            val remote = AppUpdate.fetchRemote()
+            if (remote != null && remote.first > AppUpdate.currentVersionCode(context)) {
+                updateVersionName = remote.second
+                updateAvailable = true
+            }
+            android.util.Log.d("AppUpdate", "remote=$remote current=${AppUpdate.currentVersionCode(context)}")
+        } catch (_: Exception) {
+        }
+    }
+    if (updateAvailable && !updateDismissed) {
+        AlertDialog(
+            onDismissRequest = { updateDismissed = true },
+            title = { Text("🚀 Yeni sürüm var!") },
+            text = {
+                Column {
+                    Text("ONT ARAÇ'ın yeni sürümü ($updateVersionName) GitHub'da yayımlandı. Şimdi güncellesin mi?")
+                    if (downloading) {
+                        Spacer(Modifier.height(12.dp))
+                        LinearProgressIndicator(progress = { downloadProgress }, modifier = Modifier.fillMaxWidth())
+                        Text("İndiriliyor… %${(downloadProgress * 100).toInt()}")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !downloading,
+                    onClick = {
+                        downloading = true
+                        scope.launch {
+                            val file = AppUpdate.downloadApk(context, updateVersionName) { p -> downloadProgress = p }
+                            downloading = false
+                            if (file == null) {
+                                Toast.makeText(context, "İndirme başarısız, internet bağlantısını kontrol edin", Toast.LENGTH_LONG).show()
+                            } else if (!AppUpdate.install(context, file)) {
+                                Toast.makeText(context, "Kurulum için 'Bilinmeyen kaynaklara izin ver' seçeneğini açın, sonra tekrar deneyin", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                ) { Text(if (downloading) "İndiriliyor…" else "Güncelle") }
+            },
+            dismissButton = {
+                TextButton(enabled = !downloading, onClick = { updateDismissed = true }) { Text("Sonra") }
+            }
+        )
     }
 
     DisposableEffect(hasPermission) {
