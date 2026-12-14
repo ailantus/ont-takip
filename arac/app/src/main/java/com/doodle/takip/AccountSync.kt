@@ -34,7 +34,43 @@ object AccountSync {
     fun init(context: Context) {
         if (appCtx != null) return
         appCtx = context.applicationContext
+        val p = context.getSharedPreferences("ont_account", Context.MODE_PRIVATE)
+        token = p.getString("token", "") ?: ""
+        loggedIn.value = token.isNotEmpty()
         scope.launch { try { probe() } catch (_: Exception) {} }
+    }
+
+    fun savedMyCode(): String =
+        appCtx?.getSharedPreferences("ont_account", Context.MODE_PRIVATE)?.getString("my_code", "") ?: ""
+
+    fun savedEmail(): String =
+        appCtx?.getSharedPreferences("ont_account", Context.MODE_PRIVATE)?.getString("email", "") ?: ""
+
+    private fun persistAccount(tok: String, em: String, code: String) {
+        token = tok
+        appCtx?.getSharedPreferences("ont_account", Context.MODE_PRIVATE)?.edit()
+            ?.putString("token", tok)?.putString("email", em)?.putString("my_code", code)?.apply()
+        loggedIn.value = tok.isNotEmpty()
+    }
+
+    fun logout() {
+        persistAccount("", "", "")
+    }
+
+    suspend fun login(email: String, password: String): JSONObject {
+        if (!probe()) throw IllegalStateException("Sunucuya ulaşılamadı")
+        val d = call("login", JSONObject().put("email", email.trim()).put("password", password), false)
+        val u = d.optJSONObject("user")
+        persistAccount(d.optString("token", ""), u?.optString("email", email) ?: email, u?.optString("my_code", "") ?: "")
+        return d
+    }
+
+    suspend fun register(name: String, email: String, password: String): JSONObject {
+        if (!probe()) throw IllegalStateException("Sunucuya ulaşılamadı")
+        val d = call("register", JSONObject().put("name", name.trim()).put("email", email.trim()).put("password", password), false)
+        val u = d.optJSONObject("user")
+        persistAccount(d.optString("token", ""), u?.optString("email", email) ?: email, u?.optString("my_code", "") ?: "")
+        return d
     }
 
     suspend fun probe(): Boolean {
@@ -152,13 +188,19 @@ object AccountSync {
 
     suspend fun dbPost(action: String, payload: JSONObject): JSONObject = call(action, payload, false)
 
-    suspend fun dbGet(action: String, query: String): JSONObject {
+    suspend fun dbPostAuth(action: String, payload: JSONObject): JSONObject = call(action, payload, true)
+
+    suspend fun dbGet(action: String, query: String): JSONObject = dbGetAuth(action, query, false)
+
+    suspend fun dbGetAuth(action: String, query: String = ""): JSONObject = dbGetAuth(action, query, true)
+
+    private suspend fun dbGetAuth(action: String, query: String, auth: Boolean): JSONObject {
         val param = if (query.isEmpty()) "action=$action" else "action=$action&$query"
         try {
-            return rawCall(base, param, null, false, "GET")
+            return rawCall(base, param, null, auth, "GET")
         } catch (e: Exception) {
             val other = BASES.first { it != base }
-            val d = rawCall(other, param, null, false, "GET")
+            val d = rawCall(other, param, null, auth, "GET")
             base = other
             available = true
             return d

@@ -214,12 +214,6 @@ fun VehicleApp() {
                 }
             }
         } catch (_: Exception) {}
-        if (out.isEmpty()) {
-            val oldCode = prefs.getString("ont_code", "") ?: ""
-            if (oldCode.isNotEmpty()) {
-                out.add(VehicleEntry(oldCode, "6028277000", "34BAS569", prefs.getString("device_sim", "+905320540665") ?: "+905320540665"))
-            }
-        }
         return out
     }
 
@@ -237,17 +231,17 @@ fun VehicleApp() {
     var openCard by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var openSms by remember { mutableStateOf(false) }
-    var openAdd by remember { mutableStateOf(false) }
     var smsNumber by remember { mutableStateOf("+905320540665") }
     var plateInput by remember { mutableStateOf("") }
-    var addCode by remember { mutableStateOf("") }
-    var addDeviceId by remember { mutableStateOf("") }
-    var addPlate by remember { mutableStateOf("") }
-    var addSim by remember { mutableStateOf("") }
-    var addUser by remember { mutableStateOf("") }
-    var addPass by remember { mutableStateOf("") }
-    var addTraccar by remember { mutableStateOf(false) }
-    var addUrl by remember { mutableStateOf("https://82.70.251.87") }
+    val accPrefs = remember { context.getSharedPreferences("ont_account", Context.MODE_PRIVATE) }
+    var isLoggedIn by remember { mutableStateOf((accPrefs.getString("token", "") ?: "").isNotEmpty()) }
+    var accountEmail by remember { mutableStateOf(accPrefs.getString("email", "") ?: "") }
+    var accEmail by remember { mutableStateOf("") }
+    var accPass by remember { mutableStateOf("") }
+    var accName by remember { mutableStateOf("") }
+    var regMode by remember { mutableStateOf(false) }
+    var accBusy by remember { mutableStateOf(false) }
+    var accError by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
     fun keyOf(e: VehicleEntry) = e.code + "|" + e.deviceId
@@ -262,6 +256,94 @@ fun VehicleApp() {
         vehicles = list
         selectedKey = sel
     }
+    suspend fun mergeFromServer(code: String) {
+        // Üyelik (token) ile: sunucudaki araç listesi esas alınır (kodsuz).
+        // Token yanıt vermezse eski kod yolu yedek olarak denenir.
+        var serverList: List<VehicleEntry>? = null
+        try {
+            val resp = AccountSync.dbPostAuth("my_vehicles", JSONObject())
+            val arr = resp.optJSONArray("vehicles")
+            if (arr != null) {
+                val list = mutableListOf<VehicleEntry>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val devId = o.optString("deviceId", "")
+                    if (devId.isBlank()) continue
+                    val nm = o.optString("name", "")
+                    val existingSim = vehicles.firstOrNull { it.deviceId == devId }?.sim ?: ""
+                    list.add(VehicleEntry(code.ifBlank { AccountSync.savedMyCode() }, devId, nm.ifBlank { devId }, existingSim.ifBlank { if (devId == "6028277000") "+905320540665" else "" }))
+                }
+                serverList = list
+            }
+        } catch (_: Exception) {}
+        if (serverList == null) {
+            // Yedek: kod ile durum sorgusu (yalnız ekleme yapar)
+            val c = code.ifBlank { AccountSync.savedMyCode() }
+            if (c.isEmpty()) return
+            try {
+                val resp = AccountSync.dbGet("gps51_status", "code=$c")
+                val arr = resp.optJSONArray("vehicles") ?: return
+                var merged = vehicles
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val devId = o.optString("deviceId", "")
+                    if (devId.isEmpty()) continue
+                    if (merged.none { it.deviceId == devId }) {
+                        val nm = o.optString("name", "")
+                        merged = merged + VehicleEntry(c, devId, nm.ifBlank { devId }, if (devId == "6028277000") "+905320540665" else "")
+                    }
+                }
+                if (merged.size != vehicles.size) saveVehicles(merged, selectedKey.ifBlank { merged.firstOrNull()?.let { keyOf(it) } ?: "" })
+            } catch (_: Exception) {}
+            return
+        }
+        val list = serverList
+        val sel = list.firstOrNull { keyOf(it) == selectedKey } ?: list.firstOrNull()
+        val serialized = list.joinToString(",") { keyOf(it) + "=" + it.label }
+        val current = vehicles.joinToString(",") { keyOf(it) + "=" + it.label }
+        if (serialized != current || list.any { e -> vehicles.firstOrNull { it.deviceId == e.deviceId }?.sim != e.sim }) {
+            saveVehicles(list, sel?.let { keyOf(it) } ?: "")
+        }
+    }
+
+    fun doLogout() {
+        AccountSync.logout()
+        isLoggedIn = false
+        accountEmail = ""
+        vehicleMap = emptyMap()
+        centeredOnce = false
+        historyPoints = emptyList()
+        historyId = null
+        saveVehicles(emptyList(), "")
+        Toast.makeText(context, "Çıkış yapıldı", Toast.LENGTH_SHORT).show()
+    }
+    fun doAuth() {
+        if (accBusy) return
+        if (accEmail.isBlank() || accPass.isBlank() || (regMode && accName.isBlank())) {
+            accError = "Tüm alanları doldurun"
+            return
+        }
+        accBusy = true
+        accError = ""
+        scope.launch {
+            try {
+                val resp = if (regMode) AccountSync.register(accName, accEmail, accPass) else AccountSync.login(accEmail, accPass)
+                val u = resp.optJSONObject("user")
+                accountEmail = u?.optString("email", accEmail) ?: accEmail
+                isLoggedIn = true
+                val mc = u?.optString("my_code", "") ?: ""
+                vehicleMap = emptyMap()
+                centeredOnce = false
+                saveVehicles(emptyList(), "")
+                if (mc.isNotEmpty()) mergeFromServer(mc)
+                Toast.makeText(context, "Hoş geldin, $accountEmail", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                accError = e.message ?: "Giriş başarısız"
+            }
+            accBusy = false
+        }
+    }
+
     val selected: VehicleEntry? = vehicles.firstOrNull { keyOf(it) == selectedKey } ?: vehicles.firstOrNull()
     val selectedFriend: Friend? = selected?.let { vehicleMap[keyOf(it)] }
 
@@ -313,7 +395,7 @@ fun VehicleApp() {
 
     suspend fun fetchVehicle(entry: VehicleEntry): Friend? {
         return try {
-            val resp = AccountSync.dbGet("vehicle_get", "code=${entry.code}&deviceid=${entry.deviceId}")
+            val resp = AccountSync.dbGetAuth("vehicle_get", "code=${entry.code}&deviceid=${entry.deviceId}")
             if (!resp.optBoolean("linked", false)) return null
             val lat = resp.optDouble("lat", 0.0)
             val lon = resp.optDouble("lon", 0.0)
@@ -339,9 +421,14 @@ fun VehicleApp() {
         }
     }
 
-    LaunchedEffect(vehicles) {
-        if (vehicles.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(vehicles, isLoggedIn) {
+        if (!isLoggedIn) return@LaunchedEffect
+        var syncCounter = 0
         while (true) {
+            syncCounter++
+            if (syncCounter % 4 == 1) {
+                try { mergeFromServer(AccountSync.savedMyCode()) } catch (_: Exception) {}
+            }
             val snapshotList = vehicles
             for (entry in snapshotList) {
                 val f = fetchVehicle(entry)
@@ -359,31 +446,16 @@ fun VehicleApp() {
     }
 
     LaunchedEffect(Unit) {
-        val codes = (vehicles.map { it.code } + listOfNotNull(prefs.getString("ont_code", null))).distinct()
-        for (c in codes) {
-            try {
-                val resp = AccountSync.dbGet("gps51_status", "code=$c")
-                val arr = resp.optJSONArray("vehicles") ?: continue
-                var merged = vehicles
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val devId = o.optString("deviceId", "")
-                    if (devId.isEmpty()) continue
-                    if (merged.none { it.code == c && it.deviceId == devId }) {
-                        val nm = o.optString("name", "")
-                        merged = merged + VehicleEntry(c, devId, nm.ifBlank { devId }, if (devId == "6028277000") "+905320540665" else "")
-                    }
-                }
-                if (merged.size != vehicles.size) saveVehicles(merged, selectedKey.ifBlank { merged.firstOrNull()?.let { keyOf(it) } ?: "" })
-            } catch (_: Exception) {}
-        }
+        if (!isLoggedIn) return@LaunchedEffect
+        val c = AccountSync.savedMyCode()
+        if (c.isNotEmpty()) mergeFromServer(c)
     }
 
     fun fetchHistory(entry: VehicleEntry, begin: Long, end: Long) {
         Toast.makeText(context, "📜 Araç geçmişi yükleniyor…", Toast.LENGTH_SHORT).show()
         scope.launch {
             try {
-                val resp = AccountSync.dbGet("vehicle_history", "code=${entry.code}&deviceid=${entry.deviceId}&begin=$begin&end=$end")
+                val resp = AccountSync.dbGetAuth("vehicle_history", "code=${entry.code}&deviceid=${entry.deviceId}&begin=$begin&end=$end")
                 val arr = resp.optJSONArray("points")
                 val pts = mutableListOf<TrackPoint>()
                 if (arr != null) {
@@ -437,7 +509,7 @@ fun VehicleApp() {
             }
         }
 
-        if (vehicles.isNotEmpty()) {
+        if (isLoggedIn && vehicles.isNotEmpty()) {
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -493,21 +565,63 @@ fun VehicleApp() {
             }
             if (vehicles.isEmpty()) {
                 Box(modifier = Modifier.align(Alignment.TopStart).padding(12.dp)) {
-                    StatusChip("Önce araç ekleyin", Ui.SoftYellow, Ui.Ink)
+                    StatusChip(if (!isLoggedIn) "Giriş yapın" else "Araç bekleniyor", Ui.SoftYellow, Ui.Ink)
                 }
             }
         }
 
-        if (menuOpen) {
+        if (!isLoggedIn) {
+            SketchCard {
+                Column {
+                    Text("👤 Hesap ile takip", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                    Text("Araçlarınız hesabınızla otomatik gelir; kod girmenize gerek yok.", fontSize = 12.sp, color = Color(0xFF6B6257))
+                    Spacer(Modifier.height(8.dp))
+                    if (regMode) {
+                        OutlinedTextField(value = accName, onValueChange = { accName = it.take(40) }, label = { Text("Ad Soyad") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    OutlinedTextField(value = accEmail, onValueChange = { accEmail = it.take(100) }, label = { Text("E-posta") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = accPass, onValueChange = { accPass = it.take(100) },
+                        label = { Text("Parola") }, singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (accError.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(accError, fontSize = 12.sp, color = Ui.Coral)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    SketchButton(if (accBusy) "Bağlanıyor…" else if (regMode) "Kayıt Ol" else "Giriş Yap", Ui.Green, modifier = Modifier.fillMaxWidth(), fontSize = 14, heightDp = 44) { doAuth() }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (regMode) "Zaten hesabın var mı? Giriş yap" else "Hesabın yok mu? Kayıt ol",
+                        fontSize = 13.sp, color = Ui.Blue, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { regMode = !regMode; accError = "" }.padding(4.dp)
+                    )
+                }
+            }
+        } else if (menuOpen) {
         SketchCard {
             val v = selectedFriend
             val entry = selected
             if (entry == null) {
                 Text("🚗 Henüz araç yok", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
-                Text("Aşağıdan araç ekleyin; liste bu telefonda ve InfinityFree'de senkron kalır.", fontSize = 12.sp, color = Color(0xFF6B6257))
+                Text("Hesabınıza bağlı araçlar burada otomatik görünür.", fontSize = 12.sp, color = Color(0xFF6B6257))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("👤 $accountEmail", fontSize = 12.sp, color = Color(0xFF6B6257), modifier = Modifier.weight(1f))
+                    Text("Çıkış", fontSize = 12.sp, color = Ui.Coral, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { doLogout() }.padding(6.dp))
+                }
             } else if (v == null) {
                 Text("🚗 " + entry.label.ifBlank { entry.deviceId }, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
                 Text("Konum bekleniyor…", fontSize = 13.sp, color = Color(0xFF6B6257))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("👤 $accountEmail", fontSize = 12.sp, color = Color(0xFF6B6257), modifier = Modifier.weight(1f))
+                    Text("Çıkış", fontSize = 12.sp, color = Ui.Coral, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { doLogout() }.padding(6.dp))
+                }
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth().clickable { openCard = !openCard },
@@ -532,6 +646,11 @@ fun VehicleApp() {
                 }
                 Text(info, fontSize = 13.sp, color = Color(0xFF6B6257))
                 if (openCard) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("👤 $accountEmail", fontSize = 12.sp, color = Color(0xFF6B6257), modifier = Modifier.weight(1f))
+                        Text("Çıkış", fontSize = 12.sp, color = Ui.Coral, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable { doLogout() }.padding(6.dp))
+                    }
                     Text("${fmtCoord(v.lat)}, ${fmtCoord(v.lon)}", fontSize = 11.sp, color = Color(0xFF8A7F6B), fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -575,7 +694,7 @@ fun VehicleApp() {
                             } else {
                                 scope.launch {
                                     try {
-                                        AccountSync.dbPost("vehicle_rename", JSONObject().apply {
+                                        AccountSync.dbPostAuth("vehicle_rename", JSONObject().apply {
                                             put("code", entry.code); put("deviceid", entry.deviceId); put("name", newLabel)
                                         })
                                         val updated = vehicles.map { if (keyOf(it) == keyOf(entry)) it.copy(label = newLabel) else it }
@@ -590,7 +709,7 @@ fun VehicleApp() {
                         SketchButton("🗑 Aracı Kaldır", Ui.Coral, Color.White, modifier = Modifier.weight(1f), fontSize = 13, heightDp = 42) {
                             scope.launch {
                                 try {
-                                    AccountSync.dbPost("vehicle_unlink", JSONObject().apply {
+                                    AccountSync.dbPostAuth("vehicle_unlink", JSONObject().apply {
                                         put("code", entry.code); put("deviceid", entry.deviceId)
                                     })
                                 } catch (_: Exception) {}
@@ -658,80 +777,7 @@ fun VehicleApp() {
             }
         }
 
-        // Araç Ekle — ayrı menü
-        SketchCard {
-            Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth().clickable { openAdd = !openAdd },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("➕ Araç Ekle", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
-                        Text("Yeni araç InfinityFree ile senkron eklenir", fontSize = 12.sp, color = Color(0xFF6B6257))
-                    }
-                    Text("⚙", modifier = Modifier.rotate(if (openAdd) 45f else 0f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
-                }
-                if (openAdd) {
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SketchButton("GPS51 / iTrackSafe", if (!addTraccar) Ui.Blue else Color.White, if (!addTraccar) Color.White else Ui.Ink, modifier = Modifier.weight(1f), fontSize = 12, heightDp = 40) { addTraccar = false }
-                        SketchButton("Traccar (Bizim Sunucu)", if (addTraccar) Ui.Blue else Color.White, if (addTraccar) Color.White else Ui.Ink, modifier = Modifier.weight(1f), fontSize = 12, heightDp = 40) { addTraccar = true }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(value = addCode, onValueChange = { addCode = it.take(32) }, label = { Text("ONT kodu") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(value = addDeviceId, onValueChange = { addDeviceId = it.take(32) }, label = { Text("Cihaz ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(value = addPlate, onValueChange = { addPlate = it.take(32) }, label = { Text("Plaka") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(value = addSim, onValueChange = { addSim = it.take(20) }, label = { Text("Cihaz SIM numarası") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    if (addTraccar) {
-                        Spacer(Modifier.height(6.dp))
-                        OutlinedTextField(value = addUrl, onValueChange = { addUrl = it.take(200) }, label = { Text("Traccar adresi") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(value = addUser, onValueChange = { addUser = it.take(100) }, label = { Text(if (addTraccar) "Traccar kullanıcı e-postası" else "GPS51 kullanıcı adı") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = addPass, onValueChange = { addPass = it.take(100) },
-                        label = { Text("Parola") }, singleLine = true,
-                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    SketchButton("➕ Aracı Ekle", Ui.Green, modifier = Modifier.fillMaxWidth(), fontSize = 14, heightDp = 44) {
-                        val nc = addCode.trim().lowercase()
-                        val nd = addDeviceId.trim()
-                        if (nc.length < 4 || nd.isEmpty() || addUser.isBlank() || addPass.isBlank()) {
-                            Toast.makeText(context, "Kod, cihaz ID, kullanıcı adı ve parola gerekli", Toast.LENGTH_LONG).show()
-                        } else {
-                            scope.launch {
-                                try {
-                                    if (addTraccar) {
-                                        AccountSync.dbPost("traccar_set", JSONObject().apply {
-                                            put("code", nc); put("url", addUrl.trim()); put("username", addUser.trim()); put("password", addPass); put("deviceid", nd); put("name", addPlate.trim())
-                                        })
-                                    } else {
-                                        AccountSync.dbPost("gps51_set", JSONObject().apply {
-                                            put("code", nc); put("username", addUser.trim()); put("password", addPass); put("deviceid", nd); put("name", addPlate.trim())
-                                        })
-                                    }
-                                    val entry = VehicleEntry(nc, nd, addPlate.trim().ifBlank { nd }, addSim.trim())
-                                    val updated = vehicles.filter { !(it.code == nc && it.deviceId == nd) } + entry
-                                    saveVehicles(updated, keyOf(entry))
-                                    addDeviceId = ""; addPlate = ""; addSim = ""; addUser = ""; addPass = ""
-                                    openAdd = false
-                                    Toast.makeText(context, "🚗 Araç eklendi ve senkronlandı", Toast.LENGTH_SHORT).show()
-                                } catch (e: Exception) {
-                                    Toast.makeText(context, "Eklenemedi: ${e.message}", Toast.LENGTH_LONG).show()
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         }
-    }
     }
     }
 }

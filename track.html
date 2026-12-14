@@ -44,13 +44,19 @@
 
 <div id="map"></div>
 
-<div class="panel">
-  <label class="flabel" for="codeInput">ONT KODUNUZ</label>
-  <div style="display:flex;gap:8px;">
-    <input id="codeInput" type="text" placeholder="örn: ailantus1903" style="flex:1;text-transform:uppercase;">
-    <button class="btn" id="codeSaveBtn">Kaydet</button>
+<div class="panel" id="accountPanel">
+  <div style="font-weight:900;font-size:16px;">👤 Hesap ile takip</div>
+  <div class="info" style="font-size:12px;">Araçlarınız hesabınızla otomatik gelir; kod gerekmez.</div>
+  <div id="accNameWrap" style="display:none;"><label class="flabel" for="accName">AD SOYAD</label><input id="accName" type="text"></div>
+  <label class="flabel" for="accEmail">E-POSTA</label><input id="accEmail" type="email" autocomplete="email">
+  <label class="flabel" for="accPass">PAROLA</label><input id="accPass" type="password" autocomplete="current-password">
+  <div class="row">
+    <button class="btn green" id="accBtn">Giriş Yap</button>
+    <button class="btn white" id="logoutBtn" style="display:none;">Çıkış</button>
   </div>
-  <div id="statusLine" class="info" style="margin-top:10px;">Kod girince araçlar yüklenir…</div>
+  <div class="row" style="margin-top:6px;"><a href="#" id="accToggle" style="font-size:13px;font-weight:700;color:#2f6fed;">Hesabın yok mu? Kayıt ol</a></div>
+  <div id="statusLine" class="info" style="margin-top:10px;">Takip için giriş yapın…</div>
+  <div class="err" id="accErr"></div>
 </div>
 
 <div class="panel toggleable" style="display:none;">
@@ -71,19 +77,6 @@
   <div class="err" id="appErr"></div>
 </div>
 
-<div class="panel toggleable" style="display:none;">
-  <div style="font-weight:900;font-size:16px;">➕ iTrackSafe Aracı Ekle</div>
-  <div class="info" style="font-size:12px;">GPS51 hesabınızdaki başka bir aracı bu siteye ekler (InfinityFree ile senkron).</div>
-  <div class="grid2">
-    <div><label class="flabel" for="addUser">KULLANICI ADI</label><input id="addUser" type="text"></div>
-    <div><label class="flabel" for="addPass">PAROLA</label><input id="addPass" type="password"></div>
-    <div><label class="flabel" for="addDeviceId">CİHAZ ID</label><input id="addDeviceId" type="text" placeholder="örn: 6028277000"></div>
-    <div><label class="flabel" for="addPlate">PLAKA</label><input id="addPlate" type="text" placeholder="örn: 34BAS569"></div>
-  </div>
-  <div class="row"><button class="btn green" id="addBtn">➕ Aracı Ekle</button></div>
-  <div class="err" id="addErr"></div>
-</div>
-
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 const $=id=>document.getElementById(id);
@@ -91,7 +84,7 @@ const API="api/api.php";
 let map=null, marker=null, line=null, vehicles=[], selectedDeviceId=null, latestPos=null, myLoc=null;
 
 function normCode(s){ return (s||"").toLowerCase().replace(/[^a-z0-9]/g,""); }
-function getCode(){ return normCode($("codeInput").value); }
+function getCode(){ return normCode(localStorage.getItem("ont_track_mycode")||""); }
 function fmtDate(ms){
   if(!ms) return "—";
   return new Date(ms).toLocaleString("tr-TR");
@@ -114,8 +107,11 @@ function hav(a,b,c,d){
   const x=Math.sin(dp/2)**2+Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)**2;
   return 2*R*Math.asin(Math.sqrt(x));
 }
+function getToken(){ return localStorage.getItem("ont_track_token")||""; }
 async function api(action, payload){
-  const res=await fetch(API+"?action="+action,{method:"POST",credentials:"include",headers:{"Content-Type":"application/json; charset=utf-8"},body:JSON.stringify(payload||{})});
+  const headers={"Content-Type":"application/json; charset=utf-8"};
+  const tk=getToken(); if(tk) headers["Authorization"]="Bearer "+tk;
+  const res=await fetch(API+"?action="+action,{method:"POST",credentials:"include",headers,body:JSON.stringify(payload||{})});
   const txt=await res.text();
   if(txt.includes("slowAES")){ location.reload(); return null; }
   let d=null; try{ d=JSON.parse(txt); }catch(e){}
@@ -133,13 +129,12 @@ function carIcon(course){
 function plateOf(v){ return v.name? v.name : v.deviceId; }
 async function loadStatus(){
   const code=getCode();
-  if(code.length<4){ $("statusLine").textContent="Geçerli bir kod girin"; return; }
-  localStorage.setItem("ont_track_code",code);
+  if(code.length<4){ $("statusLine").textContent="Takip için giriş yapın…"; return; }
   try{
     const d=await api("gps51_status",{code});
     vehicles=d.vehicles||[];
     renderChips();
-    $("statusLine").textContent=vehicles.length? (vehicles.length+" araç bağlı") : "Bu kodla bağlı araç yok";
+    $("statusLine").textContent=vehicles.length? (vehicles.length+" araç bağlı") : "Hesabınıza bağlı araç yok";
     $("appErr").textContent="";
     if(vehicles.length && !vehicles.some(v=>v.deviceId===selectedDeviceId)) selectedDeviceId=vehicles[0].deviceId;
     await refreshLatest();
@@ -216,8 +211,55 @@ $("gearBtn").addEventListener("click",()=>{
   document.querySelectorAll(".panel.toggleable").forEach(p=>p.style.display=panelsOpen?"":"none");
   $("gearBtn").style.transform=panelsOpen?"rotate(45deg)":"";
 });
-$("codeSaveBtn").addEventListener("click",()=>{ loadStatus(); });
-$("codeInput").addEventListener("keydown",e=>{ if(e.key==="Enter") loadStatus(); });
+let regMode=false;
+$("accToggle").addEventListener("click",e=>{
+  e.preventDefault();
+  regMode=!regMode;
+  $("accNameWrap").style.display=regMode?"":"none";
+  $("accBtn").textContent=regMode?"Kayıt Ol":"Giriş Yap";
+  $("accToggle").textContent=regMode?"Zaten hesabım var — Giriş yap":"Hesabın yok mu? Kayıt ol";
+  $("accErr").textContent="";
+});
+function refreshAccUI(){
+  const logged=!!getToken();
+  const email=localStorage.getItem("ont_track_email")||"";
+  $("accEmail").style.display=logged?"none":"";
+  $("accPass").style.display=logged?"none":"";
+  $("accNameWrap").style.display=logged?"none":(regMode?"":"none");
+  $("accBtn").style.display=logged?"none":"";
+  $("accToggle").style.display=logged?"none":"";
+  $("logoutBtn").style.display=logged?"":"none";
+  if(logged) $("statusLine").textContent="👤 "+email+" — araçlarınız yükleniyor…";
+}
+$("accBtn").addEventListener("click",async()=>{
+  const email=$("accEmail").value.trim(), pass=$("accPass").value, name=$("accName").value.trim();
+  $("accErr").textContent="";
+  if(!email||!pass||(regMode&&!name)){ $("accErr").textContent="Tüm alanları doldurun"; return; }
+  $("accBtn").disabled=true;
+  try{
+    const d=await api(regMode?"register":"login", regMode?{name,email,password:pass}:{email,password:pass});
+    if(d&&d.token){
+      localStorage.setItem("ont_track_token",d.token);
+      localStorage.setItem("ont_track_email",(d.user&&d.user.email)||email);
+      localStorage.setItem("ont_track_mycode",(d.user&&d.user.my_code)||"");
+    }
+    refreshAccUI();
+    await loadStatus();
+  }catch(e){ $("accErr").textContent=String(e.message||e); }
+  $("accBtn").disabled=false;
+});
+$("logoutBtn").addEventListener("click",()=>{
+  localStorage.removeItem("ont_track_token");
+  localStorage.removeItem("ont_track_email");
+  localStorage.removeItem("ont_track_mycode");
+  vehicles=[]; selectedDeviceId=null; latestPos=null;
+  renderChips();
+  if(marker){ map.removeLayer(marker); marker=null; }
+  if(line){ map.removeLayer(line); line=null; }
+  refreshAccUI();
+  $("statusLine").textContent="Çıkış yapıldı. Takip için giriş yapın…";
+  $("vehicleInfo").textContent="Araç seçin…";
+});
 $("gotoBtn").addEventListener("click",()=>{ if(latestPos&&latestPos.lat&&map) map.setView([latestPos.lat,latestPos.lon],Math.max(map.getZoom(),16)); });
 $("todayBtn").addEventListener("click",()=>{ const [b,e]=dayRange(0); showHistory(b,e,"Bugünkü rota"); });
 $("ydayBtn").addEventListener("click",()=>{ const [b,e]=dayRange(-1); showHistory(b,e,"Dünkü rota"); });
@@ -243,25 +285,17 @@ $("removeBtn").addEventListener("click",async()=>{
     await loadStatus();
   }catch(e){ $("appErr").textContent=String(e.message||e); }
 });
-$("addBtn").addEventListener("click",async()=>{
-  const code=getCode(), user=$("addUser").value.trim(), pass=$("addPass").value, dev=$("addDeviceId").value.trim(), plate=$("addPlate").value.trim();
-  $("addErr").textContent="";
-  if(code.length<4){ $("addErr").textContent="Önce yukarıdan ONT kodunuzu girip kaydedin"; return; }
-  if(!user||!pass||!dev){ $("addErr").textContent="Kullanıcı adı, parola ve cihaz ID gerekli"; return; }
-  try{
-    await api("gps51_set",{code,username:user,password:pass,deviceid:dev,name:plate});
-    $("addErr").textContent="";
-    selectedDeviceId=dev;
-    await loadStatus();
-  }catch(e){ $("addErr").textContent=String(e.message||e); }
-});
-const savedCode=localStorage.getItem("ont_track_code")||"";
-$("codeInput").value=savedCode;
 ensureMap();
+refreshAccUI();
 if(navigator.geolocation){
   navigator.geolocation.watchPosition(p=>{ myLoc={lat:p.coords.latitude,lon:p.coords.longitude}; },()=>{},{enableHighAccuracy:true,maximumAge:10000});
 }
-if(savedCode) loadStatus();
+if(getToken()){
+  api("me",{}).then(d=>{
+    if(d&&d.user&&d.user.my_code) localStorage.setItem("ont_track_mycode",d.user.my_code);
+    loadStatus();
+  }).catch(()=>{ loadStatus(); });
+}
 setInterval(()=>{ if(document.visibilityState==="visible"&&selectedDeviceId) refreshLatest(); },20000);
 </script>
 </body>

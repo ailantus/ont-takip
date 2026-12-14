@@ -371,6 +371,20 @@ function authUser($pdo, $body) {
     return $u;
 }
 
+function codeFromToken($pdo, $body) {
+    $token = '';
+    $hdr = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
+    if (stripos($hdr, 'Bearer ') === 0) $token = trim(substr($hdr, 7));
+    if ($token === '' && !empty($body['token'])) $token = trim((string)$body['token']);
+    if ($token === '') return '';
+    try {
+        $st = $pdo->prepare('SELECT my_code FROM users WHERE api_token = ? LIMIT 1');
+        $st->execute([$token]);
+        $r = $st->fetch();
+        return $r ? normalizeCode((string)$r['my_code']) : '';
+    } catch (Exception $e) { return ''; }
+}
+
 function totalsOf($pdo, $userId) {
     $st = $pdo->prepare('SELECT day, steps FROM step_daily WHERE user_id = ?');
     $st->execute([$userId]);
@@ -788,8 +802,22 @@ try {
         out(['ok' => true, 'deviceId' => $uniqueId, 'deviceNum' => $devNum]);
     }
 
+    if ($action === 'my_vehicles') {
+        $me = authUser($pdo, $body);
+        $code = normalizeCode((string)$me['my_code']);
+        $st = $pdo->prepare('SELECT device_id, source, vname, updated_at FROM gps51_links WHERE code = ? ORDER BY created_at ASC');
+        $st->execute([$code]);
+        $vehicles = [];
+        foreach ($st->fetchAll() as $r) {
+            $vehicles[] = ['deviceId' => $r['device_id'], 'source' => $r['source'] ?? 'gps51', 'name' => trim((string)($r['vname'] ?? ''))];
+        }
+        out(['ok' => true, 'linked' => !empty($vehicles), 'deviceId' => $vehicles[0]['deviceId'] ?? '', 'vehicles' => $vehicles]);
+    }
+
     if ($action === 'gps51_status') {
         $code = normalizeCode($_GET['code'] ?? ($body['code'] ?? ''));
+        $tc = codeFromToken($pdo, $body);
+        if ($tc !== '') $code = $tc;
         if (strlen($code) < 4) err('Geçersiz kod');
         $st = $pdo->prepare('SELECT device_id, source, vname, updated_at FROM gps51_links WHERE code = ? ORDER BY created_at ASC');
         $st->execute([$code]);
@@ -803,6 +831,8 @@ try {
 
     if ($action === 'vehicle_rename') {
         $code = normalizeCode($body['code'] ?? '');
+        $tc = codeFromToken($pdo, $body);
+        if ($tc !== '') $code = $tc;
         $deviceId = substr(preg_replace('/[^a-zA-Z0-9\-]/', '', (string)($body['deviceid'] ?? '')), 0, 64);
         $vname = mb_substr(trim(strip_tags((string)($body['name'] ?? ''))), 0, 60);
         if (strlen($code) < 4 || $deviceId === '') err('Geçersiz istek');
@@ -813,6 +843,8 @@ try {
 
     if ($action === 'vehicle_unlink') {
         $code = normalizeCode($body['code'] ?? '');
+        $tc = codeFromToken($pdo, $body);
+        if ($tc !== '') $code = $tc;
         $deviceId = substr(preg_replace('/[^a-zA-Z0-9\-]/', '', (string)($body['deviceid'] ?? '')), 0, 64);
         if (strlen($code) < 4) err('Geçersiz kod');
         if ($deviceId !== '') {
@@ -832,6 +864,8 @@ try {
 
     if ($action === 'vehicle_get') {
         $code = normalizeCode($_GET['code'] ?? ($body['code'] ?? ''));
+        $tc = codeFromToken($pdo, $body);
+        if ($tc !== '') $code = $tc;
         $deviceIdParam = substr(preg_replace('/[^a-zA-Z0-9\-]/', '', (string)($_GET['deviceid'] ?? ($body['deviceid'] ?? ''))), 0, 64);
         if (strlen($code) < 4) err('Geçersiz kod');
         if ($deviceIdParam !== '') {
@@ -969,6 +1003,8 @@ try {
 
     if ($action === 'vehicle_history') {
         $code = normalizeCode($_GET['code'] ?? ($body['code'] ?? ''));
+        $tc = codeFromToken($pdo, $body);
+        if ($tc !== '') $code = $tc;
         $deviceIdParam = substr(preg_replace('/[^a-zA-Z0-9\-]/', '', (string)($_GET['deviceid'] ?? ($body['deviceid'] ?? ''))), 0, 64);
         $hours = (int)($_GET['hours'] ?? ($body['hours'] ?? 24));
         if ($hours < 1) $hours = 1;
