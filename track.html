@@ -171,7 +171,9 @@ function renderChips(){
   vehicles.forEach(v=>{
     const b=document.createElement("button");
     b.className="chip"+(v.deviceId===selectedDeviceId?" sel":"");
-    b.textContent="🚗 "+plateOf(v);
+    const spdKmh = latestPos && latestPos.moving ? (latestPos.speed>300 ? latestPos.speed/1000 : latestPos.speed) : 0;
+    const spd = (v.deviceId===selectedDeviceId && spdKmh>0) ? " • "+Math.round(spdKmh)+" km/sa" : "";
+    b.textContent="🚗 "+plateOf(v)+spd;
     b.onclick=()=>{ selectedDeviceId=v.deviceId; renderChips(); refreshLatest(); calCursor=new Date(); calCursor.setDate(1); calCursor.setHours(0,0,0,0); loadCalMonth(); };
     box.appendChild(b);
   });
@@ -183,6 +185,7 @@ async function refreshLatest(){
     const d=await api("vehicle_get",{code,deviceid:selectedDeviceId});
     if(!d.linked){ $("vehicleInfo").textContent="Araç bağlı değil"; return; }
     latestPos=d;
+    renderChips();
     const kmh=d.speed>300? d.speed/1000 : d.speed;
     const dist=myLoc? " • "+fmtDist(hav(myLoc.lat,myLoc.lon,d.lat,d.lon))+" uzakta":"";
     $("vehicleInfo").innerHTML=

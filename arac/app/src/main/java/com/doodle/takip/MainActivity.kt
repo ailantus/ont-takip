@@ -678,7 +678,7 @@ fun VehicleApp() {
             val v = selectedFriend
             if (v != null) {
                 StatusChip(
-                    if (v.vehicleMoving) "🟢 Hareket" else "⚪ Parkta",
+                    if (v.vehicleMoving && v.vehicleSpeedKmh > 0) "🟢 " + v.vehicleSpeedKmh.toInt().toString() + " km/sa" else if (v.vehicleMoving) "🟢 Hareket" else "⚪ Parkta",
                     if (v.vehicleMoving) Ui.Green else Color.White, Ui.Ink
                 )
             }
@@ -707,7 +707,9 @@ fun VehicleApp() {
                             }
                             .padding(horizontal = 12.dp, vertical = 7.dp)
                     ) {
-                        Text("🚗 " + e.label.ifBlank { e.deviceId }, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ui.Ink, maxLines = 1)
+                        val vf = vehicleMap[keyOf(e)]
+                        val speedTxt = if (vf != null && vf.vehicleMoving && vf.vehicleSpeedKmh > 0) " • " + vf.vehicleSpeedKmh.toInt().toString() + " km/sa" else ""
+                        Text("🚗 " + e.label.ifBlank { e.deviceId } + speedTxt, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ui.Ink, maxLines = 1)
                     }
                 }
             }
