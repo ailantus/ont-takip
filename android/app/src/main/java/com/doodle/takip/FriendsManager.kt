@@ -174,6 +174,21 @@ object FriendsManager {
         vehicleLinked.value = prefs.getBoolean("gps51_linked", false)
         vehicleDeviceId.value = prefs.getString("gps51_device", "") ?: ""
         if (vehicleLinked.value) pollNow()
+        // Sunucudaki bağlantı durumunu da senkronla (webden bağlandıysa telefonda da görünsün)
+        executor.execute {
+            try {
+                val resp = runBlocking { AccountSync.dbGet("gps51_status", "code=$code") }
+                val linked = resp.optBoolean("linked", false)
+                val dev = resp.optString("deviceId", "")
+                vehicleLinked.value = linked
+                vehicleDeviceId.value = dev
+                try {
+                    prefs().edit().putBoolean("gps51_linked", linked).putString("gps51_device", dev).apply()
+                } catch (_: Exception) {}
+                if (linked) pollNow()
+            } catch (_: Exception) {
+            }
+        }
     }
 
     // ---------- Araç GPS'i (GPS51 / iTrackSafe) ----------

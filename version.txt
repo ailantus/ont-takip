@@ -1,2 +1,2 @@
-33
-ONT TAKİP 1.32 — Araç GPS'i (iTrackSafe/GPS51) haritada takip
+34
+ONT TAKİP 1.33 — Araç GPS'i bağlantı senkronu (MD5 giriş düzeltmesiyle)
