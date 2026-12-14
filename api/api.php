@@ -151,6 +151,15 @@ function initSchema($pdo) {
         created_at BIGINT NOT NULL DEFAULT 0,
         updated_at BIGINT NOT NULL DEFAULT 0
     )");
+    try { $pdo->exec("ALTER TABLE gps51_links ADD COLUMN fuel_type VARCHAR(16) NOT NULL DEFAULT ''"); } catch (Exception $e) { /* zaten var */ }
+    try { $pdo->exec("ALTER TABLE gps51_links ADD COLUMN fuel_l100 REAL NOT NULL DEFAULT 0"); } catch (Exception $e) { /* zaten var */ }
+    $pdo->exec("CREATE TABLE IF NOT EXISTS fuel_prices_cache (
+        city VARCHAR(32) PRIMARY KEY,
+        benzin REAL NOT NULL DEFAULT 0,
+        dizel REAL NOT NULL DEFAULT 0,
+        lpg REAL NOT NULL DEFAULT 0,
+        fetched_at BIGINT NOT NULL DEFAULT 0
+    )");
     // Araç geçmişi: yoklanan araç konumları burada birikir
     $pdo->exec("CREATE TABLE IF NOT EXISTS vehicle_points (
         id $id,
@@ -805,11 +814,11 @@ try {
     if ($action === 'my_vehicles') {
         $me = authUser($pdo, $body);
         $code = normalizeCode((string)$me['my_code']);
-        $st = $pdo->prepare('SELECT device_id, source, vname, updated_at FROM gps51_links WHERE code = ? ORDER BY created_at ASC');
+        $st = $pdo->prepare('SELECT device_id, source, vname, updated_at, fuel_type, fuel_l100 FROM gps51_links WHERE code = ? ORDER BY created_at ASC');
         $st->execute([$code]);
         $vehicles = [];
         foreach ($st->fetchAll() as $r) {
-            $vehicles[] = ['deviceId' => $r['device_id'], 'source' => $r['source'] ?? 'gps51', 'name' => trim((string)($r['vname'] ?? ''))];
+            $vehicles[] = ['deviceId' => $r['device_id'], 'source' => $r['source'] ?? 'gps51', 'name' => trim((string)($r['vname'] ?? '')), 'fuelType' => (string)($r['fuel_type'] ?? ''), 'fuelL100' => (float)($r['fuel_l100'] ?? 0)];
         }
         out(['ok' => true, 'linked' => !empty($vehicles), 'deviceId' => $vehicles[0]['deviceId'] ?? '', 'vehicles' => $vehicles]);
     }
@@ -819,14 +828,71 @@ try {
         $tc = codeFromToken($pdo, $body);
         if ($tc !== '') $code = $tc;
         if (strlen($code) < 4) err('Geçersiz kod');
-        $st = $pdo->prepare('SELECT device_id, source, vname, updated_at FROM gps51_links WHERE code = ? ORDER BY created_at ASC');
+        $st = $pdo->prepare('SELECT device_id, source, vname, updated_at, fuel_type, fuel_l100 FROM gps51_links WHERE code = ? ORDER BY created_at ASC');
         $st->execute([$code]);
         $vehicles = [];
         foreach ($st->fetchAll() as $r) {
-            $vehicles[] = ['deviceId' => $r['device_id'], 'source' => $r['source'] ?? 'gps51', 'name' => trim((string)($r['vname'] ?? ''))];
+            $vehicles[] = ['deviceId' => $r['device_id'], 'source' => $r['source'] ?? 'gps51', 'name' => trim((string)($r['vname'] ?? '')), 'fuelType' => (string)($r['fuel_type'] ?? ''), 'fuelL100' => (float)($r['fuel_l100'] ?? 0)];
         }
         if (!$vehicles) out(['ok' => true, 'linked' => false, 'vehicles' => []]);
         out(['ok' => true, 'linked' => true, 'deviceId' => $vehicles[0]['deviceId'], 'source' => $vehicles[0]['source'], 'vehicles' => $vehicles]);
+    }
+
+    if ($action === 'vehicle_fuel_set') {
+        $code = normalizeCode($body['code'] ?? '');
+        $tc = codeFromToken($pdo, $body);
+        if ($tc !== '') $code = $tc;
+        $deviceId = substr(preg_replace('/[^a-zA-Z0-9\-]/', '', (string)($body['deviceid'] ?? '')), 0, 64);
+        $ft = strtolower(trim((string)($body['fueltype'] ?? '')));
+        if (!in_array($ft, ['benzin', 'dizel', 'lpg'], true)) err('Geçersiz yakıt türü');
+        $l100 = (float)($body['l100'] ?? 0);
+        if ($l100 <= 0 || $l100 > 60) err('100 km tüketim 0-60 L arasında olmalı');
+        if (strlen($code) < 4 || $deviceId === '') err('Geçersiz istek');
+        $pdo->prepare('UPDATE gps51_links SET fuel_type = ?, fuel_l100 = ?, updated_at = ? WHERE code = ? AND device_id = ?')
+            ->execute([$ft, $l100, time() * 1000, $code, $deviceId]);
+        out(['ok' => true, 'fuelType' => $ft, 'fuelL100' => $l100]);
+    }
+
+    if ($action === 'fuel_prices') {
+        $cityKey = strtolower(trim((string)($_GET['city'] ?? ($body['city'] ?? 'istanbul-avrupa'))));
+        $cities = [
+            'istanbul-avrupa' => "İstanbul Avrupa",
+            'istanbul-anadolu' => "İstanbul Anadolu",
+            'ankara' => 'Ankara',
+            'izmir' => 'İzmir',
+        ];
+        if (!isset($cities[$cityKey])) $cityKey = 'istanbul-avrupa';
+        $label = $cities[$cityKey];
+        $force = !empty($_GET['force']) || !empty($body['force']);
+        $st = $pdo->prepare('SELECT * FROM fuel_prices_cache WHERE city = ? LIMIT 1');
+        $st->execute([$cityKey]);
+        $cache = $st->fetch();
+        $now = time() * 1000;
+        $fresh = $cache && ((int)$cache['fetched_at'] > $now - 6 * 3600 * 1000);
+        if (!$fresh || $force) {
+            $prices = null;
+            try {
+                $ctx = stream_context_create(['http' => ['timeout' => 20, 'follow_location' => 1, 'header' => "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36\r\n"]]);
+                $html = @file_get_contents('https://www.petrolofisi.com.tr/akaryakit-fiyatlari', false, $ctx);
+                if (is_string($html) && $html !== '') {
+                    $found = [];
+                    foreach (['benzin' => 'benzin', 'mazot' => 'dizel', 'LPG' => 'lpg'] as $kw => $key) {
+                        $pat = '/' . preg_quote($label, '/') . "'d[ae] bugünkü güncel " . $kw . ' litre fiyatı ([0-9]+(?:[.,][0-9]+)?) TL/';
+                        if (preg_match($pat, $html, $m)) {
+                            $found[$key] = (float)str_replace(',', '.', $m[1]);
+                        }
+                    }
+                    if (isset($found['benzin'], $found['dizel'], $found['lpg'])) $prices = $found;
+                }
+            } catch (Exception $e) { /* yedek: önbellek */ }
+            if ($prices) {
+                $pdo->prepare('REPLACE INTO fuel_prices_cache (city, benzin, dizel, lpg, fetched_at) VALUES (?, ?, ?, ?, ?)')
+                    ->execute([$cityKey, $prices['benzin'], $prices['dizel'], $prices['lpg'], $now]);
+                $cache = ['city' => $cityKey, 'benzin' => $prices['benzin'], 'dizel' => $prices['dizel'], 'lpg' => $prices['lpg'], 'fetched_at' => $now];
+            }
+        }
+        if (!$cache) err('Petrol Ofisi fiyatları alınamadı');
+        out(['ok' => true, 'city' => $cityKey, 'cityLabel' => $label, 'benzin' => (float)$cache['benzin'], 'dizel' => (float)$cache['dizel'], 'lpg' => (float)$cache['lpg'], 'fetchedAt' => (int)$cache['fetched_at'], 'source' => 'Petrol Ofisi']);
     }
 
     if ($action === 'vehicle_rename') {

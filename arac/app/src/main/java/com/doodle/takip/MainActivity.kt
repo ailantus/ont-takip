@@ -36,6 +36,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -214,7 +216,9 @@ data class VehicleEntry(
     val code: String,
     val deviceId: String,
     val label: String,
-    val sim: String
+    val sim: String,
+    val fuelType: String = "",
+    val fuelL100: Float = 0f
 )
 
 @Composable
@@ -232,7 +236,7 @@ fun VehicleApp() {
                 val c = o.optString("code", "")
                 val d = o.optString("deviceId", "")
                 if (c.isNotEmpty() && d.isNotEmpty()) {
-                    out.add(VehicleEntry(c, d, o.optString("label", d), o.optString("sim", "")))
+                    out.add(VehicleEntry(c, d, o.optString("label", d), o.optString("sim", ""), o.optString("fuelType", ""), o.optDouble("fuelL100", 0.0).toFloat()))
                 }
             }
         } catch (_: Exception) {}
@@ -250,6 +254,9 @@ fun VehicleApp() {
     var dayPopKey by remember { mutableStateOf<String?>(null) }
     var dayPopText by remember { mutableStateOf("") }
     var dayPopPts by remember { mutableStateOf<List<TrackPoint>>(emptyList()) }
+    var fuelTypeSel by remember { mutableStateOf("benzin") }
+    var fuelInput by remember { mutableStateOf("") }
+    var fuelPrices by remember { mutableStateOf<JSONObject?>(null) }
     var historyId by remember { mutableStateOf<String?>(null) }
     var focusPoint by remember { mutableStateOf<TrackPoint?>(null) }
     var focusTick by remember { mutableIntStateOf(0) }
@@ -285,7 +292,7 @@ fun VehicleApp() {
         val arr = org.json.JSONArray()
         for (e in list) {
             arr.put(JSONObject().apply {
-                put("code", e.code); put("deviceId", e.deviceId); put("label", e.label); put("sim", e.sim)
+                put("code", e.code); put("deviceId", e.deviceId); put("label", e.label); put("sim", e.sim); put("fuelType", e.fuelType); put("fuelL100", e.fuelL100.toDouble())
             })
         }
         prefs.edit().putString("vehicles_json", arr.toString()).putString("sel_vehicle", sel).apply()
@@ -307,7 +314,7 @@ fun VehicleApp() {
                     if (devId.isBlank()) continue
                     val nm = o.optString("name", "")
                     val existingSim = vehicles.firstOrNull { it.deviceId == devId }?.sim ?: ""
-                    list.add(VehicleEntry(code.ifBlank { AccountSync.savedMyCode() }, devId, nm.ifBlank { devId }, existingSim.ifBlank { if (devId == "6028277000") "+905320540665" else "" }))
+                    list.add(VehicleEntry(code.ifBlank { AccountSync.savedMyCode() }, devId, nm.ifBlank { devId }, existingSim.ifBlank { if (devId == "6028277000") "+905320540665" else "" }, o.optString("fuelType", ""), o.optDouble("fuelL100", 0.0).toFloat()))
                 }
                 serverList = list
             }
@@ -326,7 +333,7 @@ fun VehicleApp() {
                     if (devId.isEmpty()) continue
                     if (merged.none { it.deviceId == devId }) {
                         val nm = o.optString("name", "")
-                        merged = merged + VehicleEntry(c, devId, nm.ifBlank { devId }, if (devId == "6028277000") "+905320540665" else "")
+                        merged = merged + VehicleEntry(c, devId, nm.ifBlank { devId }, if (devId == "6028277000") "+905320540665" else "", o.optString("fuelType", ""), o.optDouble("fuelL100", 0.0).toFloat())
                     }
                 }
                 if (merged.size != vehicles.size) saveVehicles(merged, selectedKey.ifBlank { merged.firstOrNull()?.let { keyOf(it) } ?: "" })
@@ -463,12 +470,23 @@ fun VehicleApp() {
     }
 
 
+    fun fetchFuelPrices(force: Boolean = false) {
+        scope.launch {
+            try {
+                val resp = AccountSync.dbGetAuth("fuel_prices", "city=istanbul-avrupa" + if (force) "&force=1" else "")
+                fuelPrices = resp
+            } catch (_: Exception) {}
+        }
+    }
+
     LaunchedEffect(selected?.let { keyOf(it) }) {
         centeredOnce = false
         historyPoints = emptyList()
         historyId = null
         smsNumber = selected?.sim?.ifBlank { "+905320540665" } ?: "+905320540665"
         plateInput = selected?.label ?: ""
+        fuelTypeSel = selected?.fuelType?.takeIf { it == "benzin" || it == "dizel" || it == "lpg" } ?: "benzin"
+        fuelInput = selected?.fuelL100?.takeIf { it > 0f }?.let { if (it == it.toInt().toFloat()) it.toInt().toString() else it.toString() } ?: ""
         val nowC = java.util.Calendar.getInstance()
         calYear = nowC.get(java.util.Calendar.YEAR); calMonth = nowC.get(java.util.Calendar.MONTH)
         calDayKm = emptyMap()
@@ -623,6 +641,7 @@ fun VehicleApp() {
         if (!isLoggedIn) return@LaunchedEffect
         val c = AccountSync.savedMyCode()
         if (c.isNotEmpty()) mergeFromServer(c)
+        fetchFuelPrices()
     }
 
     fun fetchHistory(entry: VehicleEntry, begin: Long, end: Long) {
@@ -896,6 +915,81 @@ fun VehicleApp() {
                         }
                     }
                     Text("• işareti kayıt olan günleri gösterir. Güne dokununca popup açılır.", fontSize = 11.sp, color = Color(0xFF8A7F6B))
+                    Spacer(Modifier.height(8.dp))
+                    Text("⛽ Yakıt", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (ft in listOf("benzin" to "Benzin", "dizel" to "Dizel", "lpg" to "LPG")) {
+                            val sel = fuelTypeSel == ft.first
+                            Box(
+                                modifier = Modifier.weight(1f).shadow(2.dp, RoundedCornerShape(50)).clip(RoundedCornerShape(50))
+                                    .background(if (sel) Ui.Yellow else Color.White, RoundedCornerShape(50))
+                                    .border(2.dp, Ui.Ink, RoundedCornerShape(50))
+                                    .clickable { fuelTypeSel = ft.first }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) { Text(ft.second, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ui.Ink) }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = fuelInput,
+                        onValueChange = { fuelInput = it.replace(",", ".").filter { ch -> ch.isDigit() || ch == '.' }.take(6) },
+                        label = { Text("100 km'de tüketim (L/100km)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SketchButton("Yakıtı Kaydet", Ui.Green, modifier = Modifier.weight(1f), fontSize = 13, heightDp = 42) {
+                            val l100 = fuelInput.replace(",", ".").toFloatOrNull()
+                            if (l100 == null || l100 <= 0f || l100 > 60f) {
+                                Toast.makeText(context, "100 km tüketimini girin (örn: 7,5)", Toast.LENGTH_LONG).show()
+                            } else {
+                                scope.launch {
+                                    try {
+                                        AccountSync.dbPostAuth("vehicle_fuel_set", JSONObject().apply {
+                                            put("code", entry.code); put("deviceid", entry.deviceId); put("fueltype", fuelTypeSel); put("l100", l100.toDouble())
+                                        })
+                                        val updated = vehicles.map { if (keyOf(it) == keyOf(entry)) it.copy(fuelType = fuelTypeSel, fuelL100 = l100) else it }
+                                        saveVehicles(updated, keyOf(entry))
+                                        Toast.makeText(context, "⛽ Yakıt kaydedildi", Toast.LENGTH_SHORT).show()
+                                    } catch (e: Exception) {
+                                        Toast.makeText(context, "Kaydedilemedi: ${e.message}", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            }
+                        }
+                        SketchButton("↻ Fiyatları Güncelle", Color.White, modifier = Modifier.weight(1f), fontSize = 12, heightDp = 42) {
+                            fetchFuelPrices(true)
+                        }
+                    }
+                    run {
+                        val fp = fuelPrices
+                        val l100v = fuelInput.replace(",", ".").toFloatOrNull() ?: entry.fuelL100
+                        if (fp != null && fp.optBoolean("ok", false)) {
+                            val price = fp.optDouble(fuelTypeSel, 0.0)
+                            if (price > 0 && l100v > 0f) {
+                                val cost100 = price * l100v
+                                val todayKey2 = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                                val todayKm = (calDayKm[todayKey2] ?: 0f) / 1000f
+                                val monthKm = calDayKm.values.sum() / 1000f
+                                val typeName = when (fuelTypeSel) { "dizel" -> "Dizel"; "lpg" -> "LPG"; else -> "Benzin" }
+                                val tr = java.util.Locale("tr", "TR")
+                                val priceStr = String.format(tr, "%.2f", price)
+                                var infoStr = "⛽ $typeName $priceStr ₺/L • 100 km ≈ ₺" + String.format(tr, "%.0f", cost100)
+                                if (todayKm > 0f) infoStr += "\nBugün " + String.format(tr, "%.1f", todayKm) + " km ≈ ₺" + String.format(tr, "%.0f", todayKm * l100v / 100f * price)
+                                if (monthKm > todayKm) infoStr += "\nBu ay " + String.format(tr, "%.0f", monthKm) + " km ≈ ₺" + String.format(tr, "%.0f", monthKm * l100v / 100f * price)
+                                Text(infoStr, fontSize = 12.sp, color = Color(0xFF6B6257))
+                                val fetchedAt = fp.optLong("fetchedAt", 0L)
+                                if (fetchedAt > 0) {
+                                    val dateStr = java.text.SimpleDateFormat("d MMM HH:mm", tr).format(java.util.Date(fetchedAt))
+                                    Text("Petrol Ofisi • " + fp.optString("cityLabel", "İstanbul Avrupa") + " • " + dateStr, fontSize = 10.sp, color = Color(0xFF8A7F6B))
+                                }
+                            }
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = plateInput,
