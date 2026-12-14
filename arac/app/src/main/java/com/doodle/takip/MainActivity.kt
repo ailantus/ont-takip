@@ -136,6 +136,20 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Uygulamayı paylaş (indirme bağlantısı ile sistem paylaşım penceresi). */
+fun shareVehicleApp(context: Context) {
+    val text = "🚗 ONT ARAÇ — Arabamın yerini anlık takip ediyorum\nİndir: https://github.com/ailantus/ont-takip/releases/latest"
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, "ONT ARAÇ")
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    try {
+        context.startActivity(Intent.createChooser(intent, "Uygulamayı paylaş").apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
+    } catch (_: Exception) {
+    }
+}
+
 /** Hedefe yol tarifi/navigasyon başlat (Google Maps; yoksa tarayıcı bağlantısı). */
 fun openDirections(context: Context, lat: Double, lon: Double) {
     val nav = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("google.navigation:q=$lat,$lon&mode=d")).apply {
@@ -712,7 +726,8 @@ fun VehicleApp() {
                 zoomDelta = zoomDelta,
                 friends = vehicleMap.values.toList(),
                 focusPoint = focusPoint,
-                focusTick = focusTick
+                focusTick = focusTick,
+                focusZoom = if (selectedFriend?.vehicleMoving == true) 18.5 else 17.5
             )
             Column(
                 modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
@@ -1045,6 +1060,13 @@ fun VehicleApp() {
                         }
                     }
                 }
+            }
+        }
+
+        // Uygulamayı Paylaş
+        SketchCard {
+            SketchButton("📤 Uygulamayı Paylaş", Ui.Yellow, modifier = Modifier.fillMaxWidth(), fontSize = 14, heightDp = 44) {
+                shareVehicleApp(context)
             }
         }
 

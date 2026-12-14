@@ -195,7 +195,7 @@ async function refreshLatest(){
       ensureMap();
       if(!marker){
         marker=L.marker([d.lat,d.lon],{icon:carIcon(d.course)}).addTo(map);
-        map.setView([d.lat,d.lon],17);
+        map.setView([d.lat,d.lon], d.moving ? 18 : 17);
       }else{
         marker.setLatLng([d.lat,d.lon]);
         marker.setIcon(carIcon(d.course));

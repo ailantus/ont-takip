@@ -138,7 +138,8 @@ fun DoodleMap(
     zoomDelta: Int,
     friends: List<Friend> = emptyList(),
     focusPoint: TrackPoint? = null,
-    focusTick: Int = 0
+    focusTick: Int = 0,
+    focusZoom: Double = 17.5
 ) {
     val context = LocalContext.current
     // Snapshot state yerine düz tutucular: AndroidView update bloğu içinde state yazmak
@@ -349,7 +350,7 @@ fun DoodleMap(
                 focusPoint?.let {
                     mv.controller.stopAnimation(true)
                     mv.controller.setCenter(GeoPoint(it.lat, it.lon))
-                    mv.controller.setZoom(17.5)
+                    mv.controller.setZoom(focusZoom)
                 }
             }
 
