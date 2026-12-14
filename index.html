@@ -1294,7 +1294,8 @@ const Friends={
     const loop=async()=>{
       while(sharing){
         try{ await this.pollOnce(); }catch(e){}
-        await new Promise(r=>setTimeout(r,10000));
+        const delay=document.hidden?30000:((currentLoc&&currentLoc.speed>=0.5)?10000:20000);
+        await new Promise(r=>setTimeout(r,delay));
       }
       pollRunning=false; connected=false; this.updateShareUI();
     };

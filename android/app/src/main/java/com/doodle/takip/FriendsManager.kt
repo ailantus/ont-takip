@@ -13,6 +13,7 @@ import android.location.LocationManager
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Looper
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -584,7 +585,7 @@ object FriendsManager {
         executor.execute {
             while (sharing.value) {
                 try { pollOnce() } catch (_: Exception) {}
-                try { Thread.sleep(10_000) } catch (_: InterruptedException) { break }
+                try { Thread.sleep(pollDelayMs()) } catch (_: InterruptedException) { break }
             }
             pollRunning = false
             connected.value = false
@@ -627,6 +628,20 @@ object FriendsManager {
         }
         try { prefs().edit().putString("pending_posts", remaining.toString()).apply() } catch (_: Exception) {}
         return sent > 0
+    }
+
+    /** Pil tasarrufu: ekran kapalıyken 30 sn, hareket ederken 10 sn, sabitken 20 sn yoklama. */
+    private fun pollDelayMs(): Long {
+        val ctx = appCtx
+        val interactive = try {
+            (ctx?.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive ?: true
+        } catch (_: Exception) {
+            true
+        }
+        if (!interactive) return 30_000L
+        val loc = TrackerState.currentLocation.value
+        val moving = loc != null && loc.speedMs >= 0.5f
+        return if (moving) 10_000L else 20_000L
     }
 
     /** Kod ekleme anında beklemeden hemen yoklama yap (kişi anında görünsün). */
@@ -815,7 +830,7 @@ object FriendsManager {
         ).ifEmpty { listOf(LocationManager.GPS_PROVIDER) }
         for (p in providers) {
             try {
-                lm.requestLocationUpdates(p, 3000L, 5f, listener, Looper.getMainLooper())
+                lm.requestLocationUpdates(p, 8000L, 10f, listener, Looper.getMainLooper())
                 lm.getLastKnownLocation(p)?.let { TrackerState.onLocation(it) }
             } catch (_: Exception) {
             }

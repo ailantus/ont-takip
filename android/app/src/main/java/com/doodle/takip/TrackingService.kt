@@ -39,7 +39,7 @@ object LocationEngine {
         StepStore.register(context)
     }
 
-    fun start(context: Context, onUpdate: (() -> Unit)? = null) {
+    fun start(context: Context, onUpdate: (() -> Unit)? = null, dense: Boolean = true) {
         stop()
         registerStepSensor(context)
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
@@ -88,7 +88,9 @@ object LocationEngine {
         for (p in providers) {
             try {
                 if (hasFine || p == LocationManager.NETWORK_PROVIDER) {
-                    lm.requestLocationUpdates(p, 1000L, 3f, l, Looper.getMainLooper())
+                    // Rota kaydında sık, yalnızca paylaşımda seyrek (pil tasarrufu)
+                    if (dense) lm.requestLocationUpdates(p, 1000L, 3f, l, Looper.getMainLooper())
+                    else lm.requestLocationUpdates(p, 10000L, 15f, l, Looper.getMainLooper())
                 }
             } catch (_: SecurityException) {
                 // İzin yoksa bu sağlayıcıyı atla
@@ -149,7 +151,7 @@ class TrackingService : Service() {
                     // arayüz LocationEngine'i ayrıca başlatmış olur.
                     try { startForeground(NOTIF_ID, buildNotification()) } catch (_: Exception) {}
                 }
-                LocationEngine.start(applicationContext) { updateNotification() }
+                LocationEngine.start(applicationContext, { updateNotification() }, dense = TrackerState.isTracking.value)
                 // Not: Rota kaydı (TrackerState.start) yalnızca kullanıcı başlatınca olur;
                 // servis arka planda konum + mesaj yoklamasının yaşaması için çalışır.
             }

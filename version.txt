@@ -1,2 +1,2 @@
-30
-ONT TAKİP 1.29 — GSM/GPS kaynaklı konum sıçraması filtresi
+31
+ONT TAKİP 1.30 — Düşük güç tüketimi (uyarlanabilir yoklama ve GPS aralığı)
