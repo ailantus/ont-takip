@@ -140,6 +140,7 @@ fun formatClock(ms: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault(
 @Composable
 fun FriendsScreen(
     onShowFriendOnMap: (Friend) -> Unit,
+    onShowVehicleHistory: (SavedTrack) -> Unit = {},
     onShareCode: () -> Unit,
     initialOpenPeerId: String? = null
 ) {
@@ -756,6 +757,36 @@ fun FriendsScreen(
                             }
                             SketchButton("🗑", Color.White, modifier = Modifier.width(54.dp), fontSize = 13) {
                                 confirmRemoveId = friend.id
+                            }
+                        }
+                        if (friend.code == "vehicle") {
+                            Spacer(Modifier.height(8.dp))
+                            SketchButton("📜 Bugünkü Araç Rotası", Ui.Blue, Color.White, modifier = Modifier.fillMaxWidth(), fontSize = 13, heightDp = 42) {
+                                Toast.makeText(context, "📜 Araç geçmişi yükleniyor…", Toast.LENGTH_SHORT).show()
+                                FriendsManager.fetchVehicleHistory { pts ->
+                                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                        if (pts.size < 2) {
+                                            Toast.makeText(context, "Henüz yeterli araç geçmişi yok — kayıt devam ediyor", Toast.LENGTH_LONG).show()
+                                        } else {
+                                            var distM = 0.0
+                                            val res = FloatArray(1)
+                                            for (i in 1 until pts.size) {
+                                                Location.distanceBetween(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon, res)
+                                                distM += res[0].toDouble()
+                                            }
+                                            val track = SavedTrack(
+                                                id = "vehicle-history",
+                                                startMs = pts.first().timeMs,
+                                                endMs = pts.last().timeMs,
+                                                distanceMeters = distM,
+                                                durationMs = (pts.last().timeMs - pts.first().timeMs).coerceAtLeast(0L),
+                                                points = pts,
+                                                steps = 0
+                                            )
+                                            onShowVehicleHistory(track)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

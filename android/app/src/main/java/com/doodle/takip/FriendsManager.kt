@@ -241,6 +241,29 @@ object FriendsManager {
         }
     }
 
+    /** Araç geçmişi (son 24 saat) noktalarını çeker. */
+    fun fetchVehicleHistory(onDone: (List<TrackPoint>) -> Unit) {
+        val code = myCode.value
+        if (code.isEmpty()) { onDone(emptyList()); return }
+        executor.execute {
+            var out: List<TrackPoint> = emptyList()
+            try {
+                val resp = runBlocking { AccountSync.dbGet("vehicle_history", "code=$code&hours=24") }
+                val arr = resp.optJSONArray("points")
+                if (arr != null) {
+                    val pts = mutableListOf<TrackPoint>()
+                    for (i in 0 until arr.length()) {
+                        val a = arr.optJSONArray(i) ?: continue
+                        pts.add(TrackPoint(a.optDouble(0, 0.0), a.optDouble(1, 0.0), a.optLong(2, 0L), a.optDouble(3, -1.0).toFloat(), -1f))
+                    }
+                    out = pts
+                }
+            } catch (_: Exception) {
+            }
+            onDone(out)
+        }
+    }
+
     private fun handleVehicle(resp: JSONObject) {
         val lat = resp.optDouble("lat", 0.0)
         val lon = resp.optDouble("lon", 0.0)
