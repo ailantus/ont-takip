@@ -320,7 +320,7 @@ $("routeBackBtn").addEventListener("click",()=>{
   if(latestPos&&latestPos.lat&&map) map.setView([latestPos.lat,latestPos.lon], latestPos.moving?18:17);
 });
 $("dayPopClose").addEventListener("click",hideDayPop);
-$("dayPopShow").addEventListener("click",hideDayPop);
+$("dayPopShow").addEventListener("click",()=>{ hideDayPop(); panelsOpen=false; $("sideMenu").style.display="none"; $("gearBtn").style.transform=""; });
 $("dayPop").addEventListener("click",e=>{ if(e.target===$("dayPop")) hideDayPop(); });
 
 function escapeHtml(s){

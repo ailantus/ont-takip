@@ -1125,7 +1125,7 @@ fun VehicleApp() {
             title = { Text("📅 " + (titleDate?.let { titleFmt.format(it) } ?: dayPopKey!!)) },
             text = { Text(dayPopText) },
             confirmButton = {
-                TextButton(onClick = { dayPopKey = null }) { Text("🗺 Rotayı Göster") }
+                TextButton(onClick = { dayPopKey = null; menuOpen = false }) { Text("🗺 Rotayı Göster") }
             },
             dismissButton = {
                 TextButton(onClick = { dayPopKey = null }) { Text("Kapat") }
