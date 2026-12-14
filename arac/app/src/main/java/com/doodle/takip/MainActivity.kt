@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.horizontalScroll
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +51,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -577,41 +580,17 @@ fun VehicleApp() {
                     StatusChip(if (!isLoggedIn) "Giriş yapın" else "Araç bekleniyor", Ui.SoftYellow, Ui.Ink)
                 }
             }
-        }
-
-        if (!isLoggedIn) {
-            SketchCard {
-                Column {
-                    Text("👤 Hesap ile takip", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
-                    Text("Araçlarınız hesabınızla otomatik gelir; kod girmenize gerek yok.", fontSize = 12.sp, color = Color(0xFF6B6257))
-                    Spacer(Modifier.height(8.dp))
-                    if (regMode) {
-                        OutlinedTextField(value = accName, onValueChange = { accName = it.take(40) }, label = { Text("Ad Soyad") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        Spacer(Modifier.height(6.dp))
-                    }
-                    OutlinedTextField(value = accEmail, onValueChange = { accEmail = it.take(100) }, label = { Text("E-posta") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = accPass, onValueChange = { accPass = it.take(100) },
-                        label = { Text("Parola") }, singleLine = true,
-                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (accError.isNotEmpty()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(accError, fontSize = 12.sp, color = Ui.Coral)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    SketchButton(if (accBusy) "Bağlanıyor…" else if (regMode) "Kayıt Ol" else "Giriş Yap", Ui.Green, modifier = Modifier.fillMaxWidth(), fontSize = 14, heightDp = 44) { doAuth() }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        if (regMode) "Zaten hesabın var mı? Giriş yap" else "Hesabın yok mu? Kayıt ol",
-                        fontSize = 13.sp, color = Ui.Blue, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable { regMode = !regMode; accError = "" }.padding(4.dp)
-                    )
-                }
-            }
-        } else if (menuOpen) {
+            if (isLoggedIn && menuOpen) {
+                Column(
+                    modifier = Modifier.align(Alignment.TopEnd)
+                        .padding(top = 242.dp, end = 12.dp, bottom = 12.dp)
+                        .fillMaxWidth(0.92f)
+                        .widthIn(max = 340.dp)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
         SketchCard {
             val v = selectedFriend
             val entry = selected
@@ -863,6 +842,42 @@ fun VehicleApp() {
             }
         }
 
+                }
+            }
+        }
+
+        if (!isLoggedIn) {
+            SketchCard {
+                Column {
+                    Text("👤 Hesap ile takip", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                    Text("Araçlarınız hesabınızla otomatik gelir; kod girmenize gerek yok.", fontSize = 12.sp, color = Color(0xFF6B6257))
+                    Spacer(Modifier.height(8.dp))
+                    if (regMode) {
+                        OutlinedTextField(value = accName, onValueChange = { accName = it.take(40) }, label = { Text("Ad Soyad") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    OutlinedTextField(value = accEmail, onValueChange = { accEmail = it.take(100) }, label = { Text("E-posta") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = accPass, onValueChange = { accPass = it.take(100) },
+                        label = { Text("Parola") }, singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (accError.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(accError, fontSize = 12.sp, color = Ui.Coral)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    SketchButton(if (accBusy) "Bağlanıyor…" else if (regMode) "Kayıt Ol" else "Giriş Yap", Ui.Green, modifier = Modifier.fillMaxWidth(), fontSize = 14, heightDp = 44) { doAuth() }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (regMode) "Zaten hesabın var mı? Giriş yap" else "Hesabın yok mu? Kayıt ol",
+                        fontSize = 13.sp, color = Ui.Blue, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { regMode = !regMode; accError = "" }.padding(4.dp)
+                    )
+                }
+            }
         }
     }
     }
