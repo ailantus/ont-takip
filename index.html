@@ -1324,9 +1324,13 @@ const Friends={
       try{ await Api.probe(); }catch(e){}
       if(Api.available===false) return;
     }
-    if(subscriptions.length){
+    const pollCodes=[...new Set([
+      ...subscriptions,
+      ...Object.values(knownFriends||{}).map(f=>Friends.normalize(f.code||"")).filter(c=>c&&c!=="vehicle")
+    ])];
+    if(pollCodes.length){
       try{
-        const res=await fetch(Api.base+"?action=locations_get&codes="+encodeURIComponent(subscriptions.join(",")),{credentials:"include"});
+        const res=await fetch(Api.base+"?action=locations_get&codes="+encodeURIComponent(pollCodes.join(",")),{credentials:"include"});
         const txt=await res.text();
         if(txt.includes("slowAES")){ challengeReload(); throw new Error("challenge"); }
         const d=JSON.parse(txt);
@@ -1973,7 +1977,12 @@ const Api={
     }
     if(Array.isArray(d.subs)){
       const before=JSON.stringify(subscriptions);
-      subscriptions=d.subs.map(c=>Friends.normalize(c)).filter(c=>c&&c!==myCode);
+      // Yerel + sunucu aboneliklerini birleştir (yerel liste asla silinmez)
+      subscriptions=[...new Set([
+        ...subscriptions.map(c=>Friends.normalize(c)),
+        ...d.subs.map(c=>Friends.normalize(c)),
+        ...Object.values(knownFriends||{}).map(f=>Friends.normalize(f.code||""))
+      ])].filter(c=>c&&c!==myCode&&c!=="vehicle");
       store.set("ont_subs",subscriptions);
       if(JSON.stringify(subscriptions)!==before&&sharing){ Friends.stopNet(); Friends.startNet(); }
     }
