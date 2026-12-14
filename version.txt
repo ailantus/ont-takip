@@ -1,2 +1,2 @@
-46
-ONT TAKİP 1.45 — Yazı alanları klavye açılınca görünür (ime düzeltmesi)
+47
+ONT TAKİP 1.46 — Pin tam noktada, araç konumu daha anlık

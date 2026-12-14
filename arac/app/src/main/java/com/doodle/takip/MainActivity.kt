@@ -491,7 +491,7 @@ fun VehicleApp() {
                 lm?.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)?.let { listener.onLocationChanged(it) }
             } catch (_: Exception) {}
             for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
-                try { lm?.requestLocationUpdates(p, 5000L, 5f, listener, Looper.getMainLooper()) } catch (_: Exception) {}
+                try { lm?.requestLocationUpdates(p, 2000L, 1f, listener, Looper.getMainLooper()) } catch (_: Exception) {}
             }
             onDispose { try { lm?.removeUpdates(listener) } catch (_: Exception) {} }
         }
@@ -545,7 +545,7 @@ fun VehicleApp() {
                     }
                 }
             }
-            delay(15_000)
+            delay(8_000)
         }
     }
 

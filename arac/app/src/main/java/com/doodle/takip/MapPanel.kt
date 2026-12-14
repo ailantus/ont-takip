@@ -39,7 +39,7 @@ object DoodleColors {
 fun pinBitmap(context: Context, color: Int, symbol: String): Bitmap {
     val density = context.resources.displayMetrics.density
     val size = (56 * density).toInt()
-    val bmp = Bitmap.createBitmap(size, (size * 1.25f).toInt(), Bitmap.Config.ARGB_8888)
+    val bmp = Bitmap.createBitmap(size, (size * 1.02f).toInt(), Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
     val cx = size / 2f
     val cy = size * 0.42f
