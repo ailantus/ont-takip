@@ -713,17 +713,17 @@ try {
         $enc = gps51Crypt($pass, true);
         $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
         if ($driver === 'mysql') {
-            $pdo->prepare('INSERT INTO gps51_links (code, username, pass_enc, device_id, token, serverid, token_at, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            $pdo->prepare('INSERT INTO gps51_links (code, username, pass_enc, device_id, token, serverid, token_at, source, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON DUPLICATE KEY UPDATE username = VALUES(username), pass_enc = VALUES(pass_enc), device_id = VALUES(device_id),
-                token = VALUES(token), serverid = VALUES(serverid), token_at = VALUES(token_at), updated_at = VALUES(updated_at)')
-                ->execute([$code, $user, $enc, $deviceId, $token, $serverid, $now, $now, $now]);
+                token = VALUES(token), serverid = VALUES(serverid), token_at = VALUES(token_at), source = VALUES(source), updated_at = VALUES(updated_at)')
+                ->execute([$code, $user, $enc, $deviceId, $token, $serverid, $now, 'gps51', $now, $now]);
         } else {
-            $pdo->prepare('INSERT INTO gps51_links (code, username, pass_enc, device_id, token, serverid, token_at, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            $pdo->prepare('INSERT INTO gps51_links (code, username, pass_enc, device_id, token, serverid, token_at, source, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(code) DO UPDATE SET username = EXCLUDED.username, pass_enc = EXCLUDED.pass_enc, device_id = EXCLUDED.device_id,
-                token = EXCLUDED.token, serverid = EXCLUDED.serverid, token_at = EXCLUDED.token_at, updated_at = EXCLUDED.updated_at')
-                ->execute([$code, $user, $enc, $deviceId, $token, $serverid, $now, $now, $now]);
+                token = EXCLUDED.token, serverid = EXCLUDED.serverid, token_at = EXCLUDED.token_at, source = EXCLUDED.source, updated_at = EXCLUDED.updated_at')
+                ->execute([$code, $user, $enc, $deviceId, $token, $serverid, $now, 'gps51', $now, $now]);
         }
         out(['ok' => true, 'deviceId' => $deviceId]);
     }
