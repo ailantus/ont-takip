@@ -235,7 +235,7 @@ function gps51Login($username, $password) {
         'password' => $password,
         'browser' => 'Chrome/104.0.0.0',
     ];
-    foreach (['https://gps51.com/webapi', 'https://api.gps51.com/openapi'] as $base) {
+    foreach (['https://web.itracksafe.com/webapi', 'https://gps51.com/webapi', 'https://api.gps51.com/openapi'] as $base) {
         $d = gps51HttpPost($base . '?action=login', $payload);
         if ($d && (int)($d['status'] ?? -1) === 0 && !empty($d['token'])) {
             $sid = isset($d['serverid']) ? (int)$d['serverid'] : 2;
@@ -248,7 +248,7 @@ function gps51Login($username, $password) {
 /** GPS51 son konum. Döner: kayıt dizisi veya null. */
 function gps51LastPos($token, $serverid, $deviceId) {
     $payload = ['deviceids' => [$deviceId], 'lastquerypositiontime' => -1];
-    foreach (['https://gps51.com/webapi', 'https://api.gps51.com/openapi'] as $base) {
+    foreach (['https://web.itracksafe.com/webapi', 'https://gps51.com/webapi', 'https://api.gps51.com/openapi'] as $base) {
         $url = $base . '?action=lastposition&token=' . urlencode($token) . '&extend=self&serverid=' . (int)$serverid;
         $d = gps51HttpPost($url, $payload);
         if ($d && (int)($d['status'] ?? -1) === 0 && !empty($d['records']) && is_array($d['records'])) {
