@@ -376,6 +376,70 @@ fun FriendsScreen(
             }
         }
 
+        // Araç GPS'i (iTrackSafe / GPS51)
+        SketchCard {
+            val linked by FriendsManager.vehicleLinked.collectAsState()
+            val linkedDevice by FriendsManager.vehicleDeviceId.collectAsState()
+            var gUser by remember { mutableStateOf("") }
+            var gPass by remember { mutableStateOf("") }
+            var gDevice by remember { mutableStateOf("") }
+            var gBusy by remember { mutableStateOf(false) }
+            Column {
+                Text("🚗 Arabam (GPS cihazı)", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                Text(
+                    if (linked) "🟢 Bağlı: $linkedDevice — araç haritada görünür"
+                    else "iTrackSafe hesabınızı girin; araç konumunuz haritada görünsün",
+                    fontSize = 13.sp, color = Color(0xFF6B6257)
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = gUser, onValueChange = { gUser = it },
+                    label = { Text("iTrackSafe kullanıcı adı") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = gPass, onValueChange = { gPass = it },
+                    label = { Text("iTrackSafe şifresi") }, singleLine = true,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = gDevice, onValueChange = { gDevice = it.take(32) },
+                    label = { Text("Cihaz ID (örn: 34BAS569)") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SketchButton(if (gBusy) "Bağlanıyor…" else "🚗 Aracı Bağla", Ui.Green, modifier = Modifier.weight(1f), fontSize = 13, heightDp = 42) {
+                        if (gBusy) return@SketchButton
+                        if (gUser.isBlank() || gPass.isBlank() || gDevice.isBlank()) {
+                            Toast.makeText(context, "Kullanıcı adı, şifre ve cihaz ID gerekli", Toast.LENGTH_LONG).show()
+                            return@SketchButton
+                        }
+                        gBusy = true
+                        FriendsManager.setVehicleLink(gUser, gPass, gDevice) { err ->
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                gBusy = false
+                                if (err != null) {
+                                    Toast.makeText(context, "Bağlantı başarısız: $err", Toast.LENGTH_LONG).show()
+                                } else {
+                                    Toast.makeText(context, "🚗 Araç bağlandı — haritada görünecek", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
+                    }
+                    if (linked) {
+                        SketchButton("Bağlantıyı Kes", Color.White, modifier = Modifier.weight(1f), fontSize = 13, heightDp = 42) {
+                            FriendsManager.clearVehicleLink()
+                            Toast.makeText(context, "Araç bağlantısı kesildi", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+        }
+
         SketchCard {
             Column {
                 Text("Konum + mesaj paylaşımı", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
@@ -591,8 +655,10 @@ fun FriendsScreen(
                         }
                     } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            SketchButton("💬 Mesajlaş", Ui.Green, modifier = Modifier.weight(1f), fontSize = 13) {
-                                openPeerId = friend.id
+                            if (friend.code != "vehicle") {
+                                SketchButton("💬 Mesajlaş", Ui.Green, modifier = Modifier.weight(1f), fontSize = 13) {
+                                    openPeerId = friend.id
+                                }
                             }
                             SketchButton("🗺 Haritada Göster", Color.White, modifier = Modifier.weight(1f), fontSize = 13) {
                                 onShowFriendOnMap(friend)

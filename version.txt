@@ -1,2 +1,2 @@
-32
-ONT TAKİP 1.31 — Arkadaşı haritada göster tam konumu ortalıyor
+33
+ONT TAKİP 1.32 — Araç GPS'i (iTrackSafe/GPS51) haritada takip

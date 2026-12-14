@@ -122,6 +122,9 @@ object FriendsManager {
     }
     val messages = MutableStateFlow<List<ChatMessage>>(emptyList())
     val unread = MutableStateFlow(0)
+    /** Araç GPS'i (GPS51/iTrackSafe) bağlı mı? */
+    val vehicleLinked = MutableStateFlow(false)
+    val vehicleDeviceId = MutableStateFlow("")
 
     @Volatile var appForeground = true
     @Volatile var chatScreenVisible = false
@@ -168,6 +171,75 @@ object FriendsManager {
         if (sharing.value) startAllSubs()
         registerCodeNow()
         fetchTracksFromDb()
+        vehicleLinked.value = prefs.getBoolean("gps51_linked", false)
+        vehicleDeviceId.value = prefs.getString("gps51_device", "") ?: ""
+        if (vehicleLinked.value) pollNow()
+    }
+
+    // ---------- Araç GPS'i (GPS51 / iTrackSafe) ----------
+    fun setVehicleLink(username: String, password: String, deviceId: String, onDone: (String?) -> Unit) {
+        val code = myCode.value
+        if (code.isEmpty()) { onDone("Kod henüz hazır değil"); return }
+        val payload = JSONObject().apply {
+            put("code", code)
+            put("username", username.trim())
+            put("password", password)
+            put("deviceid", deviceId.trim())
+        }
+        executor.execute {
+            try {
+                runBlocking { AccountSync.dbPost("gps51_set", payload) }
+                try {
+                    prefs().edit()
+                        .putBoolean("gps51_linked", true)
+                        .putString("gps51_device", deviceId.trim())
+                        .apply()
+                } catch (_: Exception) {}
+                vehicleLinked.value = true
+                vehicleDeviceId.value = deviceId.trim()
+                pollNow()
+                onDone(null)
+            } catch (e: Exception) {
+                onDone(e.message ?: "GPS51 bağlantısı başarısız")
+            }
+        }
+    }
+
+    fun clearVehicleLink() {
+        val code = myCode.value
+        try {
+            prefs().edit().putBoolean("gps51_linked", false).putString("gps51_device", "").apply()
+        } catch (_: Exception) {}
+        vehicleLinked.value = false
+        vehicleDeviceId.value = ""
+        val vid = "vehicle-$code"
+        friends.value = friends.value - vid
+        persistKnown()
+        val payload = JSONObject().apply { put("code", code) }
+        executor.execute {
+            try { runBlocking { AccountSync.dbPost("gps51_unlink", payload) } } catch (_: Exception) {}
+        }
+    }
+
+    private fun handleVehicle(resp: JSONObject) {
+        val lat = resp.optDouble("lat", 0.0)
+        val lon = resp.optDouble("lon", 0.0)
+        val deviceId = resp.optString("deviceId", "")
+        if (lat == 0.0 && lon == 0.0) return
+        val vid = "vehicle-$deviceId"
+        val gpsts = resp.optLong("gpsts", 0L)
+        val friend = Friend(
+            id = vid,
+            name = resp.optString("name", "🚗 Arabam"),
+            lat = lat, lon = lon,
+            accuracyM = resp.optDouble("acc", -1.0).toFloat(),
+            tsMs = if (gpsts > 0) gpsts else resp.optLong("ts", System.currentTimeMillis()),
+            receivedMs = System.currentTimeMillis(),
+            code = "vehicle",
+            stepsToday = 0, stepsWeek = 0, stepsMonth = 0
+        )
+        friends.value = friends.value + (vid to friend)
+        persistKnown()
     }
 
     // ---------- Geçmiş rotalar: veritabanında kalıcı ----------
@@ -686,6 +758,15 @@ object FriendsManager {
                 }
             } catch (e: Exception) {
                 android.util.Log.e("FriendsManager", "chat poll failed", e)
+            }
+        }
+        // Araç GPS'i bağlıysa konumunu çek
+        if (vehicleLinked.value && my.isNotEmpty()) {
+            try {
+                val resp = runBlocking { AccountSync.dbGet("vehicle_get", "code=$my") }
+                connected.value = true
+                if (resp.optBoolean("linked", false)) handleVehicle(resp)
+            } catch (_: Exception) {
             }
         }
         // İnternet geri geldiyse çevrimdışı mesajları gönder + güncel konumu tazele

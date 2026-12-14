@@ -133,6 +133,24 @@ function initSchema($pdo) {
         created_at BIGINT NOT NULL DEFAULT 0
         $uq
     )");
+    // Araç GPS'i (GPS51 / iTrackSafe) bağlantısı: kullanıcının GPS51 hesabıyla konum çekilir
+    $pdo->exec("CREATE TABLE IF NOT EXISTS gps51_links (
+        code VARCHAR(32) PRIMARY KEY,
+        username VARCHAR(191) NOT NULL DEFAULT '',
+        pass_enc TEXT,
+        device_id VARCHAR(64) NOT NULL DEFAULT '',
+        token VARCHAR(512) NOT NULL DEFAULT '',
+        serverid INT NOT NULL DEFAULT 2,
+        token_at BIGINT NOT NULL DEFAULT 0,
+        last_lat REAL NOT NULL DEFAULT 0,
+        last_lon REAL NOT NULL DEFAULT 0,
+        last_gps_ts BIGINT NOT NULL DEFAULT 0,
+        last_speed REAL NOT NULL DEFAULT 0,
+        last_status VARCHAR(120) NOT NULL DEFAULT '',
+        last_fetch BIGINT NOT NULL DEFAULT 0,
+        created_at BIGINT NOT NULL DEFAULT 0,
+        updated_at BIGINT NOT NULL DEFAULT 0
+    )");
     // Kalıcı kod kaydı: her kişisel kod buraya yazılır, cihaz silinse bile kaybolmaz
     $pdo->exec("CREATE TABLE IF NOT EXISTS codes (
         code VARCHAR(32) PRIMARY KEY,
@@ -168,6 +186,76 @@ function normalizeCode($raw) {
     $c = strtolower((string)$raw);
     $c = preg_replace('/[^a-z0-9]/', '', $c);
     return substr($c, 0, 32);
+}
+
+/** GPS51 şifresini DB anahtarıyla basitçe koru (openssl yoksa base64). */
+function gps51Crypt($plain, $encrypt) {
+    $cfg = dbConfig();
+    $key = hash('sha256', 'ont-gps51|' . ($cfg[2] ?? '') . '|' . ($cfg[1] ?? ''), true);
+    if (function_exists('openssl_encrypt') && function_exists('openssl_decrypt')) {
+        if ($encrypt) {
+            $iv = random_bytes(16);
+            $ct = openssl_encrypt($plain, 'AES-256-CBC', $key, OPENSSL_RAW_DATA, $iv);
+            return 'aes:' . base64_encode($iv . $ct);
+        }
+        if (strpos($plain, 'aes:') === 0) {
+            $raw = base64_decode(substr($plain, 4), true);
+            if ($raw === false || strlen($raw) <= 16) return '';
+            $pt = openssl_decrypt(substr($raw, 16), 'AES-256-CBC', $key, OPENSSL_RAW_DATA, substr($raw, 0, 16));
+            return $pt === false ? '' : $pt;
+        }
+        return $plain;
+    }
+    return $encrypt ? 'b64:' . base64_encode($plain) : (strpos($plain, 'b64:') === 0 ? base64_decode(substr($plain, 4)) : $plain);
+}
+
+function gps51HttpPost($url, $payload) {
+    $opts = [
+        'http' => [
+            'method' => 'POST',
+            'header' => "Content-Type: application/json\r\n",
+            'content' => json_encode($payload, JSON_UNESCAPED_UNICODE),
+            'timeout' => 15,
+            'ignore_errors' => true,
+        ],
+        'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
+    ];
+    $raw = @file_get_contents($url, false, stream_context_create($opts));
+    if ($raw === false) return null;
+    $d = json_decode($raw, true);
+    return is_array($d) ? $d : null;
+}
+
+/** GPS51'e giriş yapar. Döner: [token, serverid] veya null. */
+function gps51Login($username, $password) {
+    $payload = [
+        'type' => 'USER',
+        'from' => 'web',
+        'username' => $username,
+        'password' => $password,
+        'browser' => 'Chrome/104.0.0.0',
+    ];
+    foreach (['https://gps51.com/webapi', 'https://api.gps51.com/openapi'] as $base) {
+        $d = gps51HttpPost($base . '?action=login', $payload);
+        if ($d && (int)($d['status'] ?? -1) === 0 && !empty($d['token'])) {
+            $sid = isset($d['serverid']) ? (int)$d['serverid'] : 2;
+            return [(string)$d['token'], $sid > 0 ? $sid : 2];
+        }
+    }
+    return null;
+}
+
+/** GPS51 son konum. Döner: kayıt dizisi veya null. */
+function gps51LastPos($token, $serverid, $deviceId) {
+    $payload = ['deviceids' => [$deviceId], 'lastquerypositiontime' => -1];
+    foreach (['https://gps51.com/webapi', 'https://api.gps51.com/openapi'] as $base) {
+        $url = $base . '?action=lastposition&token=' . urlencode($token) . '&extend=self&serverid=' . (int)$serverid;
+        $d = gps51HttpPost($url, $payload);
+        if ($d && (int)($d['status'] ?? -1) === 0 && !empty($d['records']) && is_array($d['records'])) {
+            return $d['records'][0];
+        }
+    }
+    return null;
 }
 
 /** Kişisel kodu veritabanına kalıcı yazar (cihaz kayıtları silinse bile kod kaybolmaz). */
@@ -552,6 +640,105 @@ try {
         $st = $pdo->prepare('SELECT COUNT(*) FROM codes WHERE device_id = ? AND code_changed = 1');
         $st->execute([$deviceId]);
         out(['ok' => true, 'changed' => ((int)$st->fetchColumn() > 0)]);
+    }
+
+    // ---- Araç GPS'i (GPS51 / iTrackSafe) ----
+    if ($action === 'gps51_set') {
+        $code = normalizeCode($body['code'] ?? '');
+        $user = trim((string)($body['username'] ?? ''));
+        $pass = (string)($body['password'] ?? '');
+        $deviceId = substr(preg_replace('/[^a-zA-Z0-9\-]/', '', (string)($body['deviceid'] ?? '')), 0, 64);
+        if (strlen($code) < 4) err('Geçersiz kod');
+        if ($user === '' || $pass === '') err('GPS51 kullanıcı adı ve şifresi gerekli');
+        if ($deviceId === '') err('Cihaz ID gerekli (örn: 34BAS569)');
+        $login = gps51Login($user, $pass);
+        if (!$login) err('GPS51 girişi başarısız — kullanıcı adı/şifreyi kontrol edin', 401);
+        [$token, $serverid] = $login;
+        $now = time() * 1000;
+        $enc = gps51Crypt($pass, true);
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if ($driver === 'mysql') {
+            $pdo->prepare('INSERT INTO gps51_links (code, username, pass_enc, device_id, token, serverid, token_at, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE username = VALUES(username), pass_enc = VALUES(pass_enc), device_id = VALUES(device_id),
+                token = VALUES(token), serverid = VALUES(serverid), token_at = VALUES(token_at), updated_at = VALUES(updated_at)')
+                ->execute([$code, $user, $enc, $deviceId, $token, $serverid, $now, $now, $now]);
+        } else {
+            $pdo->prepare('INSERT INTO gps51_links (code, username, pass_enc, device_id, token, serverid, token_at, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(code) DO UPDATE SET username = EXCLUDED.username, pass_enc = EXCLUDED.pass_enc, device_id = EXCLUDED.device_id,
+                token = EXCLUDED.token, serverid = EXCLUDED.serverid, token_at = EXCLUDED.token_at, updated_at = EXCLUDED.updated_at')
+                ->execute([$code, $user, $enc, $deviceId, $token, $serverid, $now, $now, $now]);
+        }
+        out(['ok' => true, 'deviceId' => $deviceId]);
+    }
+
+    if ($action === 'gps51_status') {
+        $code = normalizeCode($_GET['code'] ?? ($body['code'] ?? ''));
+        if (strlen($code) < 4) err('Geçersiz kod');
+        $st = $pdo->prepare('SELECT device_id, updated_at FROM gps51_links WHERE code = ? LIMIT 1');
+        $st->execute([$code]);
+        $r = $st->fetch();
+        if (!$r) out(['ok' => true, 'linked' => false]);
+        out(['ok' => true, 'linked' => true, 'deviceId' => $r['device_id']]);
+    }
+
+    if ($action === 'gps51_unlink') {
+        $code = normalizeCode($body['code'] ?? '');
+        if (strlen($code) < 4) err('Geçersiz kod');
+        $pdo->prepare('DELETE FROM gps51_links WHERE code = ?')->execute([$code]);
+        out(['ok' => true]);
+    }
+
+    if ($action === 'vehicle_get') {
+        $code = normalizeCode($_GET['code'] ?? ($body['code'] ?? ''));
+        if (strlen($code) < 4) err('Geçersiz kod');
+        $st = $pdo->prepare('SELECT * FROM gps51_links WHERE code = ? LIMIT 1');
+        $st->execute([$code]);
+        $link = $st->fetch();
+        if (!$link) out(['ok' => true, 'linked' => false]);
+        $now = time() * 1000;
+        $freshCache = ((int)$link['last_fetch'] > $now - 25000) && ((float)$link['last_lat'] != 0.0 || (float)$link['last_lon'] != 0.0);
+        if (!$freshCache) {
+            $token = (string)$link['token'];
+            $serverid = (int)$link['serverid'];
+            $rec = null;
+            if ($token === '' || (int)$link['token_at'] < $now - 20 * 3600 * 1000) {
+                $login = gps51Login((string)$link['username'], gps51Crypt((string)$link['pass_enc'], false));
+                if ($login) { [$token, $serverid] = $login; }
+            }
+            if ($token !== '') $rec = gps51LastPos($token, $serverid, (string)$link['device_id']);
+            if (!$rec) {
+                $login = gps51Login((string)$link['username'], gps51Crypt((string)$link['pass_enc'], false));
+                if ($login) {
+                    [$token, $serverid] = $login;
+                    $rec = gps51LastPos($token, $serverid, (string)$link['device_id']);
+                }
+            }
+            if ($rec && isset($rec['callat']) && isset($rec['callon'])) {
+                $gpsts = (int)($rec['updatetime'] ?? $rec['gtime'] ?? $rec['time'] ?? $rec['timestamp'] ?? 0);
+                if ($gpsts > 0 && $gpsts < 10000000000) $gpsts = $gpsts * 1000;
+                $pdo->prepare('UPDATE gps51_links SET token = ?, serverid = ?, token_at = ?, last_lat = ?, last_lon = ?, last_gps_ts = ?, last_speed = ?, last_status = ?, last_fetch = ?, updated_at = ? WHERE code = ?')
+                    ->execute([$token, $serverid, $now, (float)$rec['callat'], (float)$rec['callon'], $gpsts, (float)($rec['speed'] ?? 0), mb_substr((string)($rec['strstatusen'] ?? ''), 0, 120), $now, $now, $code]);
+                $link['last_lat'] = (float)$rec['callat'];
+                $link['last_lon'] = (float)$rec['callon'];
+                $link['last_gps_ts'] = $gpsts;
+                $link['last_speed'] = (float)($rec['speed'] ?? 0);
+                $link['last_status'] = (string)($rec['strstatusen'] ?? '');
+                $link['last_fetch'] = $now;
+                $link['acc'] = $rec['acc'] ?? -1;
+            }
+        }
+        out([
+            'ok' => true, 'linked' => true, 'deviceId' => $link['device_id'],
+            'name' => '🚗 Arabam',
+            'lat' => (float)$link['last_lat'], 'lon' => (float)$link['last_lon'],
+            'acc' => isset($link['acc']) ? $link['acc'] : -1,
+            'speed' => (float)$link['last_speed'],
+            'status' => (string)$link['last_status'],
+            'gpsts' => (int)$link['last_gps_ts'],
+            'ts' => (int)$link['last_fetch'],
+        ]);
     }
 
     // Buradan sonrası oturum gerekli
