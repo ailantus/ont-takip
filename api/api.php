@@ -160,6 +160,19 @@ function initSchema($pdo) {
         lpg REAL NOT NULL DEFAULT 0,
         fetched_at BIGINT NOT NULL DEFAULT 0
     )");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS fuel_usage (
+        code VARCHAR(32) NOT NULL DEFAULT '',
+        device_id VARCHAR(64) NOT NULL DEFAULT '',
+        day VARCHAR(10) NOT NULL DEFAULT '',
+        km REAL NOT NULL DEFAULT 0,
+        liters REAL NOT NULL DEFAULT 0,
+        price REAL NOT NULL DEFAULT 0,
+        cost REAL NOT NULL DEFAULT 0,
+        fuel_type VARCHAR(16) NOT NULL DEFAULT '',
+        l100 REAL NOT NULL DEFAULT 0,
+        updated_at BIGINT NOT NULL DEFAULT 0,
+        PRIMARY KEY (code, device_id, day)
+    )");
     // Araç geçmişi: yoklanan araç konumları burada birikir
     $pdo->exec("CREATE TABLE IF NOT EXISTS vehicle_points (
         id $id,
@@ -836,6 +849,49 @@ try {
         }
         if (!$vehicles) out(['ok' => true, 'linked' => false, 'vehicles' => []]);
         out(['ok' => true, 'linked' => true, 'deviceId' => $vehicles[0]['deviceId'], 'source' => $vehicles[0]['source'], 'vehicles' => $vehicles]);
+    }
+
+    if ($action === 'fuel_usage_save') {
+        $code = normalizeCode($body['code'] ?? '');
+        $tc = codeFromToken($pdo, $body);
+        if ($tc !== '') $code = $tc;
+        $deviceId = substr(preg_replace('/[^a-zA-Z0-9\-]/', '', (string)($body['deviceid'] ?? '')), 0, 64);
+        $day = trim((string)($body['day'] ?? ''));
+        if (strlen($code) < 4 || $deviceId === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)) err('Geçersiz istek');
+        $km = max(0.0, (float)($body['km'] ?? 0));
+        $liters = max(0.0, (float)($body['liters'] ?? 0));
+        $price = max(0.0, (float)($body['price'] ?? 0));
+        $cost = max(0.0, (float)($body['cost'] ?? 0));
+        $ft = strtolower(trim((string)($body['fueltype'] ?? '')));
+        if (!in_array($ft, ['benzin', 'dizel', 'lpg'], true)) $ft = '';
+        $l100 = max(0.0, (float)($body['l100'] ?? 0));
+        $pdo->prepare('REPLACE INTO fuel_usage (code, device_id, day, km, liters, price, cost, fuel_type, l100, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$code, $deviceId, $day, $km, $liters, $price, $cost, $ft, $l100, time() * 1000]);
+        out(['ok' => true]);
+    }
+
+    if ($action === 'fuel_usage_list') {
+        $code = normalizeCode($_GET['code'] ?? ($body['code'] ?? ''));
+        $tc = codeFromToken($pdo, $body);
+        if ($tc !== '') $code = $tc;
+        $deviceId = substr(preg_replace('/[^a-zA-Z0-9\-]/', '', (string)($_GET['deviceid'] ?? ($body['deviceid'] ?? ''))), 0, 64);
+        if (strlen($code) < 4) err('Geçersiz kod');
+        $days = (int)($_GET['days'] ?? ($body['days'] ?? 31));
+        if ($days < 1) $days = 1;
+        if ($days > 92) $days = 92;
+        $from = date('Y-m-d', strtotime("-" . ($days - 1) . " days"));
+        if ($deviceId !== '') {
+            $st = $pdo->prepare('SELECT day, km, liters, price, cost, fuel_type, l100 FROM fuel_usage WHERE code = ? AND device_id = ? AND day >= ? ORDER BY day ASC');
+            $st->execute([$code, $deviceId, $from]);
+        } else {
+            $st = $pdo->prepare('SELECT day, km, liters, price, cost, fuel_type, l100 FROM fuel_usage WHERE code = ? AND day >= ? ORDER BY day ASC');
+            $st->execute([$code, $from]);
+        }
+        $rows = [];
+        foreach ($st->fetchAll() as $r) {
+            $rows[] = ['day' => $r['day'], 'km' => (float)$r['km'], 'liters' => (float)$r['liters'], 'price' => (float)$r['price'], 'cost' => (float)$r['cost'], 'fuelType' => (string)($r['fuel_type'] ?? ''), 'l100' => (float)($r['l100'] ?? 0)];
+        }
+        out(['ok' => true, 'rows' => $rows]);
     }
 
     if ($action === 'vehicle_fuel_set') {

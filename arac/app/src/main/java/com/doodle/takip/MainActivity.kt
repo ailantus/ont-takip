@@ -257,6 +257,7 @@ fun VehicleApp() {
     var fuelTypeSel by remember { mutableStateOf("benzin") }
     var fuelInput by remember { mutableStateOf("") }
     var fuelPrices by remember { mutableStateOf<JSONObject?>(null) }
+    var fuelUsage by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var openFuel by remember { mutableStateOf(false) }
     var openCal by remember { mutableStateOf(false) }
     var openPlate by remember { mutableStateOf(false) }
@@ -393,6 +394,49 @@ fun VehicleApp() {
     val selected: VehicleEntry? = vehicles.firstOrNull { keyOf(it) == selectedKey } ?: vehicles.firstOrNull()
     val selectedFriend: Friend? = selected?.let { vehicleMap[keyOf(it)] }
 
+    fun fuelTypeOf(entry: VehicleEntry): String =
+        (vehicles.firstOrNull { it.deviceId == entry.deviceId }?.fuelType ?: entry.fuelType)
+            .takeIf { it == "benzin" || it == "dizel" || it == "lpg" } ?: fuelTypeSel
+
+    fun fetchFuelUsage(entry: VehicleEntry) {
+        scope.launch {
+            try {
+                val resp = AccountSync.dbGetAuth("fuel_usage_list", "code=${entry.code}&deviceid=${entry.deviceId}&days=62")
+                val arr = resp.optJSONArray("rows")
+                val list = mutableListOf<JSONObject>()
+                if (arr != null) for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { list.add(it) }
+                if (entry.deviceId == selected?.deviceId) fuelUsage = list
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun syncFuelUsage(entry: VehicleEntry) {
+        val fp = fuelPrices ?: return
+        if (!fp.optBoolean("ok", false)) return
+        val l100 = fuelInput.replace(",", ".").toFloatOrNull() ?: entry.fuelL100
+        if (l100 <= 0f) return
+        val ft = fuelTypeOf(entry)
+        val price = fp.optDouble(ft, 0.0)
+        if (price <= 0) return
+        val snapshot = calDayKm.toMap()
+        if (snapshot.isEmpty()) return
+        scope.launch {
+            try {
+                for ((day, meters) in snapshot) {
+                    val km = meters / 1000.0
+                    if (km <= 0.0) continue
+                    val liters = km * l100 / 100.0
+                    AccountSync.dbPostAuth("fuel_usage_save", JSONObject().apply {
+                        put("code", entry.code); put("deviceid", entry.deviceId); put("day", day)
+                        put("km", km); put("liters", liters); put("price", price); put("cost", liters * price)
+                        put("fueltype", ft); put("l100", l100.toDouble())
+                    })
+                }
+                fetchFuelUsage(entry)
+            } catch (_: Exception) {}
+        }
+    }
+
     suspend fun loadCalMonth(entry: VehicleEntry) {
         val beginCal = java.util.Calendar.getInstance().apply {
             set(calYear, calMonth, 1, 0, 0, 0); set(java.util.Calendar.MILLISECOND, 0)
@@ -427,6 +471,7 @@ fun VehicleApp() {
                 }
             }
             if (entry.deviceId == selected?.deviceId) calDayKm = map
+            syncFuelUsage(entry)
         } catch (_: Exception) {}
     }
 
@@ -478,6 +523,7 @@ fun VehicleApp() {
             try {
                 val resp = AccountSync.dbGetAuth("fuel_prices", "city=istanbul-avrupa" + if (force) "&force=1" else "")
                 fuelPrices = resp
+                selected?.let { syncFuelUsage(it); fetchFuelUsage(it) }
             } catch (_: Exception) {}
         }
     }
@@ -496,7 +542,8 @@ fun VehicleApp() {
         val nowC = java.util.Calendar.getInstance()
         calYear = nowC.get(java.util.Calendar.YEAR); calMonth = nowC.get(java.util.Calendar.MONTH)
         calDayKm = emptyMap()
-        selected?.let { if (isLoggedIn) loadCalMonth(it) }
+        fuelUsage = emptyList()
+        selected?.let { if (isLoggedIn) loadCalMonth(it); if (isLoggedIn) fetchFuelUsage(it) }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -976,6 +1023,7 @@ fun VehicleApp() {
                                         val updated = vehicles.map { if (keyOf(it) == keyOf(entry)) it.copy(fuelType = fuelTypeSel, fuelL100 = l100) else it }
                                         saveVehicles(updated, keyOf(entry))
                                         openFuel = false
+                                        syncFuelUsage(entry)
                                         Toast.makeText(context, "⛽ Yakıt kaydedildi", Toast.LENGTH_SHORT).show()
                                     } catch (e: Exception) {
                                         Toast.makeText(context, "Kaydedilemedi: ${e.message}", Toast.LENGTH_LONG).show()
@@ -996,14 +1044,44 @@ fun VehicleApp() {
                             if (price > 0 && l100v > 0f) {
                                 val cost100 = price * l100v
                                 val todayKey2 = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-                                val todayKm = (calDayKm[todayKey2] ?: 0f) / 1000f
-                                val monthKm = calDayKm.values.sum() / 1000f
                                 val typeName = when (fuelTypeSel) { "dizel" -> "Dizel"; "lpg" -> "LPG"; else -> "Benzin" }
                                 val tr = java.util.Locale("tr", "TR")
                                 val priceStr = String.format(tr, "%.2f", price)
                                 var infoStr = "⛽ $typeName $priceStr ₺/L • 100 km ≈ ₺" + String.format(tr, "%.0f", cost100)
-                                if (todayKm > 0f) infoStr += "\nBugün " + String.format(tr, "%.1f", todayKm) + " km ≈ ₺" + String.format(tr, "%.0f", todayKm * l100v / 100f * price)
-                                if (monthKm > todayKm) infoStr += "\nBu ay " + String.format(tr, "%.0f", monthKm) + " km ≈ ₺" + String.format(tr, "%.0f", monthKm * l100v / 100f * price)
+                                fun usageLine(label: String, km: Float, liters: Double, cost: Double): String? {
+                                    if (km <= 0f) return null
+                                    return "\n$label " + String.format(tr, "%.1f", km) + " km • " + String.format(tr, "%.1f", liters) + " L ≈ ₺" + String.format(tr, "%.0f", cost)
+                                }
+                                if (fuelUsage.isNotEmpty()) {
+                                    var tKm = 0f; var tL = 0.0; var tC = 0.0
+                                    var wKm = 0f; var wL = 0.0; var wC = 0.0
+                                    var mKm = 0f; var mL = 0.0; var mC = 0.0
+                                    val cutoffKey = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() - 6L * 86400000L))
+                                    val monthPrefix = todayKey2.take(7)
+                                    for (row in fuelUsage) {
+                                        val day = row.optString("day", "")
+                                        val km = row.optDouble("km", 0.0).toFloat()
+                                        val liters = row.optDouble("liters", 0.0)
+                                        val cost = row.optDouble("cost", 0.0)
+                                        if (day == todayKey2) { tKm += km; tL += liters; tC += cost }
+                                        if (day >= cutoffKey) { wKm += km; wL += liters; wC += cost }
+                                        if (day.startsWith(monthPrefix)) { mKm += km; mL += liters; mC += cost }
+                                    }
+                                    usageLine("Bugün", tKm, tL, tC)?.let { infoStr += it }
+                                    usageLine("Son 7 gün", wKm, wL, wC)?.let { infoStr += it }
+                                    usageLine("Bu ay", mKm, mL, mC)?.let { infoStr += it }
+                                } else {
+                                    val todayKm = (calDayKm[todayKey2] ?: 0f) / 1000f
+                                    val monthKm = calDayKm.values.sum() / 1000f
+                                    var weekKm = 0f
+                                    val cutoffKey2 = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() - 6L * 86400000L))
+                                    for ((day, meters) in calDayKm) {
+                                        if (day >= cutoffKey2) weekKm += meters / 1000f
+                                    }
+                                    usageLine("Bugün", todayKm, (todayKm * l100v / 100f).toDouble(), (todayKm * l100v / 100f * price).toDouble())?.let { infoStr += it }
+                                    usageLine("Son 7 gün", weekKm, (weekKm * l100v / 100f).toDouble(), (weekKm * l100v / 100f * price).toDouble())?.let { infoStr += it }
+                                    if (monthKm > todayKm) usageLine("Bu ay", monthKm, (monthKm * l100v / 100f).toDouble(), (monthKm * l100v / 100f * price).toDouble())?.let { infoStr += it }
+                                }
                                 Text(infoStr, fontSize = 12.sp, color = Color(0xFF6B6257))
                                 val fetchedAt = fp.optLong("fetchedAt", 0L)
                                 if (fetchedAt > 0) {
