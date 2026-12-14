@@ -258,6 +258,8 @@ fun VehicleApp() {
     var fuelInput by remember { mutableStateOf("") }
     var fuelPrices by remember { mutableStateOf<JSONObject?>(null) }
     var openFuel by remember { mutableStateOf(false) }
+    var openCal by remember { mutableStateOf(false) }
+    var openPlate by remember { mutableStateOf(false) }
     var historyId by remember { mutableStateOf<String?>(null) }
     var focusPoint by remember { mutableStateOf<TrackPoint?>(null) }
     var focusTick by remember { mutableIntStateOf(0) }
@@ -489,6 +491,8 @@ fun VehicleApp() {
         fuelTypeSel = selected?.fuelType?.takeIf { it == "benzin" || it == "dizel" || it == "lpg" } ?: "benzin"
         fuelInput = selected?.fuelL100?.takeIf { it > 0f }?.let { if (it == it.toInt().toFloat()) it.toInt().toString() else it.toString() } ?: ""
         openFuel = false
+        openCal = false
+        openPlate = false
         val nowC = java.util.Calendar.getInstance()
         calYear = nowC.get(java.util.Calendar.YEAR); calMonth = nowC.get(java.util.Calendar.MONTH)
         calDayKm = emptyMap()
@@ -845,8 +849,15 @@ fun VehicleApp() {
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text("📅 Sürüş Geçmişi — Aylık Takvim", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { openCal = !openCal },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("📅 Sürüş Geçmişi — Aylık Takvim", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ui.Ink, modifier = Modifier.weight(1f))
+                        Text("⚙", modifier = Modifier.rotate(if (openCal) 45f else 0f), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                    }
                     Spacer(Modifier.height(6.dp))
+                    if (openCal) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         SketchButton("‹", Color.White, modifier = Modifier.width(44.dp), fontSize = 16, heightDp = 36) {
                             val c = java.util.Calendar.getInstance(); c.set(calYear, calMonth, 1)
@@ -917,6 +928,7 @@ fun VehicleApp() {
                         }
                     }
                     Text("• işareti kayıt olan günleri gösterir. Güne dokununca popup açılır.", fontSize = 11.sp, color = Color(0xFF8A7F6B))
+                    }
                     Spacer(Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth().clickable { openFuel = !openFuel },
@@ -1002,6 +1014,15 @@ fun VehicleApp() {
                         }
                     }
                     Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { openPlate = !openPlate },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("🏷 Plaka", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ui.Ink, modifier = Modifier.weight(1f))
+                        Text("⚙", modifier = Modifier.rotate(if (openPlate) 45f else 0f), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    if (openPlate) {
                     OutlinedTextField(
                         value = plateInput,
                         onValueChange = { plateInput = it.take(32) },
@@ -1023,6 +1044,7 @@ fun VehicleApp() {
                                         })
                                         val updated = vehicles.map { if (keyOf(it) == keyOf(entry)) it.copy(label = newLabel) else it }
                                         saveVehicles(updated, keyOf(entry))
+                                        openPlate = false
                                         Toast.makeText(context, "Plaka kaydedildi: $newLabel", Toast.LENGTH_SHORT).show()
                                     } catch (e: Exception) {
                                         Toast.makeText(context, "Kaydedilemedi: ${e.message}", Toast.LENGTH_LONG).show()
@@ -1044,6 +1066,7 @@ fun VehicleApp() {
                                 Toast.makeText(context, "Araç kaldırıldı", Toast.LENGTH_SHORT).show()
                             }
                         }
+                    }
                     }
                 }
             }
