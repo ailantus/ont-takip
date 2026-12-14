@@ -1633,7 +1633,7 @@ function renderFriendsList(){
         ${confirming
           ? `<button class="btn coral small" data-fact="rm-yes" data-id="${f.id}">🗑 Evet, Kaldır</button>
              <button class="btn small" data-fact="rm-no">Vazgeç</button>`
-          : `${f.code==="vehicle"?"":`<button class="btn green small" data-fact="chat" data-id="${f.id}">💬 Mesajlaş</button>`}
+          : `${f.code==="vehicle"?`<a class="btn green small" href="https://www.google.com/maps/dir/?api=1&destination=${f.lat},${f.lon}" target="_blank" rel="noopener" style="text-decoration:none;">🧭 Yol Tarifi</a>`:`<button class="btn green small" data-fact="chat" data-id="${f.id}">💬 Mesajlaş</button>`}
              <button class="btn small" data-fact="map" data-id="${f.id}">🗺 Haritada Göster</button>
              <button class="btn small" data-fact="rm" data-id="${f.id}" style="flex:0 0 54px;">🗑</button>`}
       </div>`;

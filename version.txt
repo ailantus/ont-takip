@@ -1,2 +1,2 @@
-34
-ONT TAKİP 1.33 — Araç GPS'i bağlantı senkronu (MD5 giriş düzeltmesiyle)
+35
+ONT TAKİP 1.34 — Menüler katlanır (dokununca açılır); arabaya yol tarifi

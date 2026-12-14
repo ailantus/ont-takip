@@ -72,6 +72,26 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** Hedefe yol tarifi/navigasyon başlat (Google Maps; yoksa tarayıcı bağlantısı). */
+fun openDirections(context: Context, lat: Double, lon: Double) {
+    val nav = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("google.navigation:q=$lat,$lon&mode=d")).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    try {
+        context.startActivity(nav)
+        return
+    } catch (_: Exception) {
+    }
+    try {
+        val web = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$lat,$lon")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(web)
+    } catch (_: Exception) {
+        Toast.makeText(context, "Harita uygulaması açılamadı", Toast.LENGTH_SHORT).show()
+    }
+}
+
 @Composable
 fun SketchCard(
     modifier: Modifier = Modifier,
@@ -195,16 +215,16 @@ fun FriendsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        SketchCard(bg = Ui.SoftYellow) {
-            Text("👥 Arkadaşlarınla Konum Paylaş", fontSize = 18.sp, fontWeight = FontWeight.Black, color = Ui.Ink)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Yalnızca kodunu girdiğin kişiyle arkadaş olursun; kişi kartına dokununca onunla sohbet açılır.",
-                fontSize = 13.sp, color = Color(0xFF6B6257)
-            )
-        }
-
         SketchCard {
+            var openCode by remember { mutableStateOf(false) }
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { openCode = !openCode },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("👤 Kodum ve Hesabım", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink, modifier = Modifier.weight(1f))
+                Text(if (openCode) "▲" else "▼", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+            }
+            if (openCode) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AvatarDot(nameField.ifBlank { "Ben" }, Ui.Blue, 48)
                 Spacer(Modifier.width(12.dp))
@@ -374,6 +394,7 @@ fun FriendsScreen(
                     showAccount = true
                 }
             }
+            }
         }
 
         // Araç GPS'i (iTrackSafe / GPS51)
@@ -384,13 +405,23 @@ fun FriendsScreen(
             var gPass by remember { mutableStateOf("") }
             var gDevice by remember { mutableStateOf("") }
             var gBusy by remember { mutableStateOf(false) }
+            var openVehicle by remember { mutableStateOf(false) }
             Column {
-                Text("🚗 Arabam (GPS cihazı)", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
-                Text(
-                    if (linked) "🟢 Bağlı: $linkedDevice — araç haritada görünür"
-                    else "iTrackSafe hesabınızı girin; araç konumunuz haritada görünsün",
-                    fontSize = 13.sp, color = Color(0xFF6B6257)
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { openVehicle = !openVehicle },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("🚗 Arabam (GPS cihazı)", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                        Text(
+                            if (linked) "🟢 Bağlı: $linkedDevice — araç haritada görünür"
+                            else "iTrackSafe hesabınızı girin; araç konumunuz haritada görünsün",
+                            fontSize = 13.sp, color = Color(0xFF6B6257)
+                        )
+                    }
+                    Text(if (openVehicle) "▲" else "▼", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                }
+                if (openVehicle) {
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = gUser, onValueChange = { gUser = it },
@@ -437,21 +468,30 @@ fun FriendsScreen(
                         }
                     }
                 }
+                }
             }
         }
 
         SketchCard {
-            Column {
-                Text("Konum + mesaj paylaşımı", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
-                Text(
-                    when {
-                        subscriptions.isNotEmpty() && connected -> "🟢 Bağlı — arkadaşların seni görüyor"
-                        subscriptions.isNotEmpty() -> "🟡 Bağlanılıyor…"
-                        else -> "🟢 Açık — kodunuzu ekleyenler sizi görür"
-                    },
-                    fontSize = 13.sp, color = Color(0xFF6B6257)
-                )
+            var openShare by remember { mutableStateOf(false) }
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { openShare = !openShare },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Konum + mesaj paylaşımı", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                    Text(
+                        when {
+                            subscriptions.isNotEmpty() && connected -> "🟢 Bağlı — arkadaşların seni görüyor"
+                            subscriptions.isNotEmpty() -> "🟡 Bağlanılıyor…"
+                            else -> "🟢 Açık — kodunuzu ekleyenler sizi görür"
+                        },
+                        fontSize = 13.sp, color = Color(0xFF6B6257)
+                    )
+                }
+                Text(if (openShare) "▲" else "▼", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
             }
+            if (openShare) {
             Spacer(Modifier.height(10.dp))
             SketchButton("🔔 Bildirim ayarları (ses + ekranda gösterme)", Ui.Yellow, modifier = Modifier.fillMaxWidth(), fontSize = 13) {
                 try {
@@ -468,11 +508,20 @@ fun FriendsScreen(
                 "Mesajlar sesli bildirimle gelir. Açılır (heads-up) görünüm için ayarlardan bildirime izin verin.",
                 fontSize = 11.sp, color = Color(0xFF8A7F6B)
             )
+            }
         }
 
         // ---------- Adım yarışı ----------
         SketchCard(bg = Ui.SoftYellow) {
-            Text("🏆 Adım Yarışı", fontSize = 17.sp, fontWeight = FontWeight.Black, color = Ui.Ink)
+            var openSteps by remember { mutableStateOf(false) }
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { openSteps = !openSteps },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("🏆 Adım Yarışı", fontSize = 17.sp, fontWeight = FontWeight.Black, color = Ui.Ink, modifier = Modifier.weight(1f))
+                Text(if (openSteps) "▲" else "▼", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+            }
+            if (openSteps) {
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SketchButton("Günlük", if (period == 0) Ui.Yellow else Color.White, modifier = Modifier.weight(1f), fontSize = 13, heightDp = 40) { period = 0 }
@@ -543,14 +592,25 @@ fun FriendsScreen(
                     if (idx < ranked.lastIndex) Spacer(Modifier.height(10.dp))
                 }
             }
+            }
         }
 
         SketchCard {
-            Text("Kişi Ekle (onun kodunu gir)", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
-            Text(
-                "Kodunu girdiğin kişiyi hemen görürsün, onay gerekmez. Karşılıklı görünmek için o da senin kodunu girmeli.",
-                fontSize = 12.sp, color = Color(0xFF6B6257)
-            )
+            var openAdd by remember { mutableStateOf(true) }
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { openAdd = !openAdd },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Kişi Ekle (onun kodunu gir)", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                    Text(
+                        "Kodunu girdiğin kişiyi hemen görürsün, onay gerekmez. Karşılıklı görünmek için o da senin kodunu girmeli.",
+                        fontSize = 12.sp, color = Color(0xFF6B6257)
+                    )
+                }
+                Text(if (openAdd) "▲" else "▼", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+            }
+            if (openAdd) {
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
@@ -571,6 +631,7 @@ fun FriendsScreen(
                         joinCode = ""
                     }
                 }
+            }
             }
         }
 
@@ -605,7 +666,7 @@ fun FriendsScreen(
                     }
                 } ?: ""
                 val stale = now - friend.receivedMs > 10 * 60 * 1000
-                SketchCard(onClick = { openPeerId = friend.id }) {
+                SketchCard(onClick = { if (friend.code != "vehicle") openPeerId = friend.id }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AvatarDot(friend.name, Color(friendColorForId(friend.id)))
                         Spacer(Modifier.width(12.dp))
@@ -658,6 +719,10 @@ fun FriendsScreen(
                             if (friend.code != "vehicle") {
                                 SketchButton("💬 Mesajlaş", Ui.Green, modifier = Modifier.weight(1f), fontSize = 13) {
                                     openPeerId = friend.id
+                                }
+                            } else {
+                                SketchButton("🧭 Yol Tarifi", Ui.Green, modifier = Modifier.weight(1f), fontSize = 13) {
+                                    openDirections(context, friend.lat, friend.lon)
                                 }
                             }
                             SketchButton("🗺 Haritada Göster", Color.White, modifier = Modifier.weight(1f), fontSize = 13) {
