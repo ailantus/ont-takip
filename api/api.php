@@ -163,7 +163,7 @@ function initSchema($pdo) {
         created_at BIGINT NOT NULL DEFAULT 0
     )");
     try { $pdo->exec("CREATE INDEX idx_vp_code_ts ON vehicle_points (code, gpsts)"); } catch (Exception $e) { /* zaten var */ }
-    foreach (["last_total_m REAL NOT NULL DEFAULT 0", "last_course INT NOT NULL DEFAULT 0", "last_moving INT NOT NULL DEFAULT 0", "last_park_ms BIGINT NOT NULL DEFAULT 0", "last_alarm VARCHAR(120) NOT NULL DEFAULT ''"] as $col) {
+    foreach (["last_total_m REAL NOT NULL DEFAULT 0", "last_course INT NOT NULL DEFAULT 0", "last_moving INT NOT NULL DEFAULT 0", "last_park_ms BIGINT NOT NULL DEFAULT 0", "last_alarm VARCHAR(120) NOT NULL DEFAULT ''", "source VARCHAR(20) NOT NULL DEFAULT 'gps51'", "tr_url VARCHAR(255) NOT NULL DEFAULT ''", "tr_user VARCHAR(191) NOT NULL DEFAULT ''", "tr_pass_enc TEXT", "tr_token TEXT", "tr_token_at BIGINT NOT NULL DEFAULT 0", "tr_device_num BIGINT NOT NULL DEFAULT 0"] as $col) {
         try { $pdo->exec("ALTER TABLE gps51_links ADD COLUMN $col"); } catch (Exception $e) { /* zaten var */ }
     }
     // Kalıcı kod kaydı: her kişisel kod buraya yazılır, cihaz silinse bile kaybolmaz
@@ -283,6 +283,34 @@ function havM($lat1, $lon1, $lat2, $lon2) {
     $dp = deg2rad($lat2 - $lat1); $dl = deg2rad($lon2 - $lon1);
     $a = sin($dp / 2) ** 2 + cos($p1) * cos($p2) * sin($dl / 2) ** 2;
     return 2 * $r * asin(min(1.0, sqrt($a)));
+}
+
+/** Traccar API isteği. Döner: [decoded, cookieString, httpCode] */
+function traccarRequest($url, $method, $payload, $isForm, $cookie) {
+    $opts = [
+        'http' => [
+            'method' => $method,
+            'header' => ($isForm ? "Content-Type: application/x-www-form-urlencoded\r\n" : "Content-Type: application/json\r\n") . ($cookie !== '' ? "Cookie: $cookie\r\n" : ''),
+            'content' => $payload !== null ? ($isForm ? http_build_query($payload) : json_encode($payload, JSON_UNESCAPED_UNICODE)) : '',
+            'timeout' => 20,
+            'ignore_errors' => true,
+        ],
+        'ssl' => ['verify_peer' => false, 'verify_peer_name' => false],
+    ];
+    $raw = @file_get_contents($url, false, stream_context_create($opts));
+    $code = 0; $newCookie = $cookie;
+    if (isset($http_response_header[0]) && preg_match('/\s(\d{3})\s/', $http_response_header[0], $m)) $code = (int)$m[1];
+    foreach (($http_response_header ?? []) as $h) {
+        if (stripos($h, 'Set-Cookie:') === 0 && preg_match('/^Set-Cookie:\s*([^;]+)/i', $h, $m)) { $newCookie = trim($m[1]); break; }
+    }
+    $d = $raw === false ? null : json_decode($raw, true);
+    return [$d, $newCookie, $code];
+}
+
+function traccarLogin($base, $user, $pass) {
+    [$d, $cookie, $code] = traccarRequest(rtrim($base, '/') . '/api/session', 'POST', ['email' => $user, 'password' => $pass], true, '');
+    if ($code >= 200 && $code < 300 && is_array($d) && !empty($d['id'])) return $cookie;
+    return null;
 }
 
 /** Kişisel kodu veritabanına kalıcı yazar (cihaz kayıtları silinse bile kod kaybolmaz). */
@@ -700,14 +728,60 @@ try {
         out(['ok' => true, 'deviceId' => $deviceId]);
     }
 
+    // ---- Araç kaynağı: Traccar (kendi sunucumuz) ----
+    if ($action === 'traccar_set') {
+        $code = normalizeCode($body['code'] ?? '');
+        $base = rtrim(trim((string)($body['url'] ?? '')), '/');
+        $user = trim((string)($body['username'] ?? ''));
+        $pass = (string)($body['password'] ?? '');
+        $uniqueId = substr(preg_replace('/[^a-zA-Z0-9\-]/', '', (string)($body['deviceid'] ?? '')), 0, 64);
+        if (strlen($code) < 4) err('Geçersiz kod');
+        if ($base === '' || $user === '' || $pass === '' || $uniqueId === '') err('Traccar adresi, kullanıcı adı, şifre ve cihaz ID gerekli');
+        $cookie = traccarLogin($base, $user, $pass);
+        if (!$cookie) err('Traccar girişi başarısız — adres/kullanıcı adı/şifreyi kontrol edin', 401);
+        [$devs, $cookie2, $code2] = traccarRequest($base . '/api/devices', 'GET', null, false, $cookie);
+        if ($cookie2) $cookie = $cookie2;
+        $devNum = 0;
+        if (is_array($devs)) {
+            foreach ($devs as $dv) {
+                if (is_array($dv) && (string)($dv['uniqueId'] ?? '') === $uniqueId) { $devNum = (int)$dv['id']; break; }
+            }
+        }
+        if ($devNum <= 0) {
+            [$created, $cookie3, $code3] = traccarRequest($base . '/api/devices', 'POST', ['name' => 'Arabam', 'uniqueId' => $uniqueId], false, $cookie);
+            if ($cookie3) $cookie = $cookie3;
+            if (is_array($created) && !empty($created['id'])) $devNum = (int)$created['id'];
+        }
+        if ($devNum <= 0) err('Traccar cihazı bulunamadı/oluşturulamadı', 502);
+        $now = time() * 1000;
+        $enc = gps51Crypt($pass, true);
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if ($driver === 'mysql') {
+            $pdo->prepare('INSERT INTO gps51_links (code, username, pass_enc, device_id, token, serverid, token_at, source, tr_url, tr_user, tr_pass_enc, tr_token, tr_token_at, tr_device_num, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE username = VALUES(username), pass_enc = VALUES(pass_enc), device_id = VALUES(device_id), token = VALUES(token),
+                source = VALUES(source), tr_url = VALUES(tr_url), tr_user = VALUES(tr_user), tr_pass_enc = VALUES(tr_pass_enc), tr_token = VALUES(tr_token),
+                tr_token_at = VALUES(tr_token_at), tr_device_num = VALUES(tr_device_num), updated_at = VALUES(updated_at)')
+                ->execute([$code, $user, $enc, $uniqueId, $cookie, $now, 'traccar', $base, $user, $enc, $cookie, $now, $devNum, $now, $now]);
+        } else {
+            $pdo->prepare('INSERT INTO gps51_links (code, username, pass_enc, device_id, token, serverid, token_at, source, tr_url, tr_user, tr_pass_enc, tr_token, tr_token_at, tr_device_num, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(code) DO UPDATE SET username = EXCLUDED.username, pass_enc = EXCLUDED.pass_enc, device_id = EXCLUDED.device_id, token = EXCLUDED.token,
+                source = EXCLUDED.source, tr_url = EXCLUDED.tr_url, tr_user = EXCLUDED.tr_user, tr_pass_enc = EXCLUDED.tr_pass_enc, tr_token = EXCLUDED.tr_token,
+                tr_token_at = EXCLUDED.tr_token_at, tr_device_num = EXCLUDED.tr_device_num, updated_at = EXCLUDED.updated_at')
+                ->execute([$code, $user, $enc, $uniqueId, $cookie, $now, 'traccar', $base, $user, $enc, $cookie, $now, $devNum, $now, $now]);
+        }
+        out(['ok' => true, 'deviceId' => $uniqueId, 'deviceNum' => $devNum]);
+    }
+
     if ($action === 'gps51_status') {
         $code = normalizeCode($_GET['code'] ?? ($body['code'] ?? ''));
         if (strlen($code) < 4) err('Geçersiz kod');
-        $st = $pdo->prepare('SELECT device_id, updated_at FROM gps51_links WHERE code = ? LIMIT 1');
+        $st = $pdo->prepare('SELECT device_id, source, updated_at FROM gps51_links WHERE code = ? LIMIT 1');
         $st->execute([$code]);
         $r = $st->fetch();
         if (!$r) out(['ok' => true, 'linked' => false]);
-        out(['ok' => true, 'linked' => true, 'deviceId' => $r['device_id']]);
+        out(['ok' => true, 'linked' => true, 'deviceId' => $r['device_id'], 'source' => $r['source'] ?? 'gps51']);
     }
 
     if ($action === 'gps51_unlink') {
@@ -730,16 +804,66 @@ try {
             $token = (string)$link['token'];
             $serverid = (int)$link['serverid'];
             $rec = null;
-            if ($token === '' || (int)$link['token_at'] < $now - 20 * 3600 * 1000) {
-                $login = gps51Login((string)$link['username'], gps51Crypt((string)$link['pass_enc'], false));
-                if ($login) { [$token, $serverid] = $login; }
-            }
-            if ($token !== '') $rec = gps51LastPos($token, $serverid, (string)$link['device_id']);
-            if (!$rec) {
-                $login = gps51Login((string)$link['username'], gps51Crypt((string)$link['pass_enc'], false));
-                if ($login) {
-                    [$token, $serverid] = $login;
-                    $rec = gps51LastPos($token, $serverid, (string)$link['device_id']);
+            if (($link['source'] ?? 'gps51') === 'traccar') {
+                $base = rtrim((string)($link['tr_url'] ?? ''), '/');
+                $cookie = (string)($link['tr_token'] ?? '');
+                $devNum = (int)($link['tr_device_num'] ?? 0);
+                $fetchTrPos = function ($ck) use ($base, $devNum, $now) {
+                    if ($base === '' || $devNum <= 0) return null;
+                    $from = gmdate('Y-m-d\TH:i:s\Z', (int)($now / 1000) - 172800);
+                    $to = gmdate('Y-m-d\TH:i:s\Z', (int)($now / 1000) + 86400);
+                    [$arr, $ck2, $cd] = traccarRequest($base . '/api/positions?deviceId=' . $devNum . '&from=' . urlencode($from) . '&to=' . urlencode($to), 'GET', null, false, $ck);
+                    if (!is_array($arr) || !$arr) return null;
+                    $best = null; $bestTs = -1;
+                    foreach ($arr as $pos) {
+                        if (!is_array($pos) || !isset($pos['latitude'], $pos['longitude'])) continue;
+                        $ts = isset($pos['deviceTime']) ? strtotime((string)$pos['deviceTime']) : 0;
+                        if ($ts !== false && $ts >= $bestTs) { $bestTs = $ts; $best = $pos; }
+                    }
+                    return $best;
+                };
+                if ($cookie === '' || (int)($link['tr_token_at'] ?? 0) < $now - 12 * 3600 * 1000) {
+                    $fresh = traccarLogin($base, (string)$link['tr_user'], gps51Crypt((string)$link['tr_pass_enc'], false));
+                    if ($fresh) $cookie = $fresh;
+                }
+                $pos = $cookie !== '' ? $fetchTrPos($cookie) : null;
+                if (!$pos) {
+                    $fresh = traccarLogin($base, (string)$link['tr_user'], gps51Crypt((string)$link['tr_pass_enc'], false));
+                    if ($fresh) { $cookie = $fresh; $pos = $fetchTrPos($cookie); }
+                }
+                if ($pos) {
+                    $attrs = is_array($pos['attributes'] ?? null) ? $pos['attributes'] : [];
+                    $kmh = (float)($pos['speed'] ?? 0) * 1.852;
+                    $moving = !empty($attrs['motion']) || $kmh > 2;
+                    $rec = [
+                        'callat' => (float)$pos['latitude'],
+                        'callon' => (float)$pos['longitude'],
+                        'updatetime' => isset($pos['deviceTime']) ? (int)(strtotime((string)$pos['deviceTime']) * 1000) : $now,
+                        'speed' => $kmh * 1000,
+                        'strstatusen' => !empty($attrs['ignition']) ? 'ACC Açık' : 'ACC Kapalı',
+                        'totaldistance' => (float)($attrs['totalDistance'] ?? 0),
+                        'course' => (int)($pos['course'] ?? 0),
+                        'moving' => $moving ? 1 : 0,
+                        'parkduration' => 0,
+                        'stralarmen' => '',
+                        'alarm' => 0,
+                        'acc' => -1,
+                    ];
+                    $token = $cookie; $serverid = 0;
+                    try { $pdo->prepare('UPDATE gps51_links SET tr_token = ?, tr_token_at = ? WHERE code = ?')->execute([$cookie, $now, $code]); } catch (Exception $e) { /* yok say */ }
+                }
+            } else {
+                if ($token === '' || (int)$link['token_at'] < $now - 20 * 3600 * 1000) {
+                    $login = gps51Login((string)$link['username'], gps51Crypt((string)$link['pass_enc'], false));
+                    if ($login) { [$token, $serverid] = $login; }
+                }
+                if ($token !== '') $rec = gps51LastPos($token, $serverid, (string)$link['device_id']);
+                if (!$rec) {
+                    $login = gps51Login((string)$link['username'], gps51Crypt((string)$link['pass_enc'], false));
+                    if ($login) {
+                        [$token, $serverid] = $login;
+                        $rec = gps51LastPos($token, $serverid, (string)$link['device_id']);
+                    }
                 }
             }
             if ($rec && isset($rec['callat']) && isset($rec['callon'])) {
