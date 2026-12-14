@@ -68,9 +68,16 @@
   <div class="row">
     <a class="btn green" id="dirBtn" target="_blank" rel="noopener" style="display:none;">🧭 Yol Tarifi</a>
     <button class="btn white" id="gotoBtn">◎ Araca Git</button>
-    <button class="btn" id="todayBtn">📜 Bugün</button>
-    <button class="btn white" id="ydayBtn">Dün</button>
-    <button class="btn white" id="weekBtn">7 Gün</button>
+  </div>
+  <div id="histCal" style="margin-top:12px;border-top:2px dashed #2B2B2B33;padding-top:10px;">
+    <div style="font-weight:900;font-size:14px;">📅 Sürüş Geçmişi — Aylık Takvim</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;">
+      <button class="btn white" id="calPrev" style="padding:2px 12px;min-height:36px;">‹</button>
+      <div id="calTitle" style="font-weight:900;font-size:15px;">…</div>
+      <button class="btn white" id="calNext" style="padding:2px 12px;min-height:36px;">›</button>
+    </div>
+    <div id="calGrid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px;text-align:center;"></div>
+    <div class="info" style="font-size:11px;margin-top:6px;">• işareti kayıt olan günleri gösterir. Güne dokununca popup açılır.</div>
   </div>
   <div class="row" style="margin-top:8px;">
     <input id="plateInput" type="text" placeholder="Plaka (örn: 34BAS569)" style="flex:1;min-width:160px;height:40px;">
@@ -79,6 +86,17 @@
   </div>
   <div class="err" id="appErr"></div>
 </div>
+</div>
+
+<div id="dayPop" style="display:none;position:fixed;inset:0;background:rgba(20,16,8,.45);z-index:2000;align-items:center;justify-content:center;padding:16px;">
+  <div style="background:#fff;border:2px solid #2B2B2B;border-radius:18px;box-shadow:5px 5px 0 #2b2b2b40;max-width:380px;width:100%;padding:16px;">
+    <div id="dayPopTitle" style="font-weight:900;font-size:16px;">📅 Günlük Sürüş</div>
+    <div id="dayPopBody" class="info" style="margin-top:8px;">Yükleniyor…</div>
+    <div class="row">
+      <button class="btn green" id="dayPopShow">🗺 Rotayı Göster</button>
+      <button class="btn white" id="dayPopClose">Kapat</button>
+    </div>
+  </div>
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -142,6 +160,8 @@ async function loadStatus(){
     $("appErr").textContent="";
     if(vehicles.length && !vehicles.some(v=>v.deviceId===selectedDeviceId)) selectedDeviceId=vehicles[0].deviceId;
     await refreshLatest();
+    calCursor=new Date(); calCursor.setDate(1); calCursor.setHours(0,0,0,0);
+    loadCalMonth();
   }catch(e){ $("statusLine").textContent=""; $("appErr").textContent=String(e.message||e); }
 }
 function renderChips(){
@@ -150,7 +170,7 @@ function renderChips(){
     const b=document.createElement("button");
     b.className="chip"+(v.deviceId===selectedDeviceId?" sel":"");
     b.textContent="🚗 "+plateOf(v);
-    b.onclick=()=>{ selectedDeviceId=v.deviceId; renderChips(); refreshLatest(); };
+    b.onclick=()=>{ selectedDeviceId=v.deviceId; renderChips(); refreshLatest(); calCursor=new Date(); calCursor.setDate(1); calCursor.setHours(0,0,0,0); loadCalMonth(); };
     box.appendChild(b);
   });
 }
@@ -206,6 +226,82 @@ function dayRange(offsetDays){
   const end= offsetDays===0? Date.now() : start.getTime()+86400000;
   return [begin,end];
 }
+/* ---- Aylık takvim sürüş geçmişi ---- */
+let calCursor=new Date(); calCursor.setDate(1); calCursor.setHours(0,0,0,0);
+let calDataDays=new Set();
+function calKey(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function renderCal(){
+  const grid=$("calGrid"); if(!grid) return;
+  const y=calCursor.getFullYear(), mo=calCursor.getMonth();
+  $("calTitle").textContent=new Date(y,mo,1).toLocaleDateString("tr-TR",{month:"long",year:"numeric"});
+  const firstDow=(new Date(y,mo,1).getDay()+6)%7; /* Pzt=0 */
+  const daysIn=new Date(y,mo+1,0).getDate();
+  const today=new Date(); today.setHours(0,0,0,0);
+  let html=["Pzt","Sal","Çar","Per","Cum","Cmt","Paz"].map(w=>`<div style="font-size:11px;font-weight:900;color:#8A7F6B;">${w}</div>`).join("");
+  for(let i=0;i<firstDow;i++) html+=`<div></div>`;
+  for(let d=1;d<=daysIn;d++){
+    const dt=new Date(y,mo,d);
+    const isToday=dt.getTime()===today.getTime();
+    const future=dt.getTime()>today.getTime();
+    const has=calDataDays.has(calKey(dt));
+    const style=`min-height:38px;border-radius:10px;border:2px solid ${isToday?"#2B2B2B":"#2B2B2B22"};background:${isToday?"#FFD93D":"#fff"};font-weight:${isToday?"900":"700"};font-size:13px;cursor:pointer;font-family:inherit;padding:2px 0;`;
+    html+=`<button data-day="${calKey(dt)}" ${future?"disabled":""} style="${style}opacity:${future?".3":"1"}">${d}${has?'<div style="font-size:8px;line-height:1;">•</div>':""}</button>`;
+  }
+  grid.innerHTML=html;
+  grid.querySelectorAll("button[data-day]").forEach(b=>b.addEventListener("click",()=>openDayPopup(b.dataset.day)));
+  const nowM=new Date(); 
+  $("calNext").disabled=(y===nowM.getFullYear()&&mo===nowM.getMonth());
+  $("calNext").style.opacity=$("calNext").disabled?".3":"1";
+}
+async function loadCalMonth(){
+  const code=getCode(); if(!code||!selectedDeviceId){ calDataDays=new Set(); renderCal(); return; }
+  const key=selectedDeviceId+"|"+calCursor.getFullYear()+"-"+calCursor.getMonth();
+  const y=calCursor.getFullYear(), mo=calCursor.getMonth();
+  const begin=new Date(y,mo,1).getTime();
+  const end=Math.min(new Date(y,mo+1,1).getTime(), Date.now());
+  renderCal();
+  try{
+    const d=await api("vehicle_history",{code,deviceid:selectedDeviceId,begin,end});
+    if(key!==selectedDeviceId+"|"+calCursor.getFullYear()+"-"+calCursor.getMonth()) return;
+    const set=new Set();
+    (d.points||[]).forEach(pt=>{ if(pt&&pt[2]) set.add(calKey(new Date(pt[2]))); });
+    calDataDays=set; renderCal();
+  }catch(e){/* noktalar yoksa takvim yine tıklanabilir kalır */}
+}
+function showDayPop(){ const p=$("dayPop"); p.style.display="flex"; }
+function hideDayPop(){ $("dayPop").style.display="none"; }
+async function openDayPopup(dayKey){
+  const parts=dayKey.split("-").map(Number);
+  const dt=new Date(parts[0],parts[1]-1,parts[2]);
+  $("dayPopTitle").textContent="📅 "+dt.toLocaleDateString("tr-TR",{day:"numeric",month:"long",year:"numeric",weekday:"long"});
+  $("dayPopBody").textContent="Yükleniyor…";
+  showDayPop();
+  const code=getCode(); if(!code||!selectedDeviceId) return;
+  const begin=dt.getTime(), end=Math.min(begin+86400000, Date.now());
+  try{
+    ensureMap();
+    const d=await api("vehicle_history",{code,deviceid:selectedDeviceId,begin,end});
+    const pts=d.points||[];
+    if(line){ map.removeLayer(line); line=null; }
+    if(pts.length<2){
+      $("dayPopBody").innerHTML="Bu gün için yeterli konum kaydı yok — kayıt devam ediyor.<br><span style='font-size:12px;color:#8A7F6B'>Araç hareket ettikçe rota kaydedilir.</span>";
+      return;
+    }
+    const latlngs=pts.map(p=>[p[0],p[1]]);
+    line=L.polyline(latlngs,{color:"#FF6B6B",weight:5,opacity:0.9,dashArray:"8 10"}).addTo(map);
+    map.fitBounds(L.latLngBounds(latlngs),{padding:[30,30]});
+    let dist=0; for(let i=1;i<pts.length;i++) dist+=hav(pts[i-1][0],pts[i-1][1],pts[i][0],pts[i][1]);
+    const t0=new Date(pts[0][2]).toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit"});
+    const t1=new Date(pts[pts.length-1][2]).toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit"});
+    $("dayPopBody").innerHTML=`🚗 <b>${escapeHtml(plateOf(vehicles.find(v=>v.deviceId===selectedDeviceId)||{deviceId:selectedDeviceId}))}</b><br>📍 ${pts.length} nokta • 🛣 ${fmtDist(dist)}<br>🕐 ${t0} – ${t1}`;
+  }catch(e){ $("dayPopBody").textContent=String(e.message||e); }
+}
+$("calPrev").addEventListener("click",()=>{ calCursor.setMonth(calCursor.getMonth()-1); loadCalMonth(); });
+$("calNext").addEventListener("click",()=>{ calCursor.setMonth(calCursor.getMonth()+1); loadCalMonth(); });
+$("dayPopClose").addEventListener("click",hideDayPop);
+$("dayPopShow").addEventListener("click",hideDayPop);
+$("dayPop").addEventListener("click",e=>{ if(e.target===$("dayPop")) hideDayPop(); });
+
 function escapeHtml(s){
   return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
@@ -265,9 +361,6 @@ $("logoutBtn").addEventListener("click",()=>{
   $("vehicleInfo").textContent="Araç seçin…";
 });
 $("gotoBtn").addEventListener("click",()=>{ if(latestPos&&latestPos.lat&&map) map.setView([latestPos.lat,latestPos.lon],Math.max(map.getZoom(),16)); });
-$("todayBtn").addEventListener("click",()=>{ const [b,e]=dayRange(0); showHistory(b,e,"Bugünkü rota"); });
-$("ydayBtn").addEventListener("click",()=>{ const [b,e]=dayRange(-1); showHistory(b,e,"Dünkü rota"); });
-$("weekBtn").addEventListener("click",()=>showHistory(Date.now()-7*86400000,Date.now(),"Son 7 gün"));
 $("renameBtn").addEventListener("click",async()=>{
   const code=getCode(), name=$("plateInput").value.trim();
   if(!code||!selectedDeviceId||!name){ $("appErr").textContent="Önce araç seçin ve plaka yazın"; return; }
