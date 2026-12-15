@@ -1,3 +1,3 @@
-35
-1.34
-ONT ARAÇ 1.34 — Bayat konum uyarısı (paket gelmiyorsa net gösterilir)
+36
+1.35
+ONT ARAÇ 1.35 — Kontak bildirimi kalıcı: açılışta başlatma + pil istisnası istemi

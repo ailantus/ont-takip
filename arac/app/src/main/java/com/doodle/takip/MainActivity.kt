@@ -822,6 +822,16 @@ fun VehicleApp() {
             if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
             }
+            try {
+                val pm = context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+                val wp = context.getSharedPreferences("vehicle_watch", Context.MODE_PRIVATE)
+                if (pm != null && !pm.isIgnoringBatteryOptimizations(context.packageName) && wp.getString("batt_prompted", null) == null) {
+                    wp.edit().putString("batt_prompted", "1").apply()
+                    val intent = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + context.packageName))
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(intent)
+                }
+            } catch (_: Exception) {}
         }
     }
 
