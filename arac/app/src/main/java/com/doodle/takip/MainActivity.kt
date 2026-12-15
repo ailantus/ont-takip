@@ -1414,7 +1414,9 @@ fun VehicleApp() {
                         "⏱ ACC Açık Aralık 3 sn" to "8050000 3",
                         "⏱ ACC Açık Aralık 5 sn" to "8050000 5",
                         "⏱ ACC Açık Aralık 10 sn" to "8050000 10",
-                        "⏱ ACC Kapalı Aralık 300 sn" to "8090000 300"
+                        "⏱ ACC Kapalı Aralık 300 sn" to "8090000 300",
+                        "🔔 Kontak Açılınca SMS (Aç)" to "8860000",
+                        "🔕 Kontak Açılınca SMS (Kapat)" to "8870000"
                     )
                     for ((label, cmd) in commands) {
                         SketchButton(label, Color.White, modifier = Modifier.fillMaxWidth(), fontSize = 13, heightDp = 42) {

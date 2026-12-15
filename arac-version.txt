@@ -1,3 +1,3 @@
-36
-1.35
-ONT ARAÇ 1.35 — Kontak bildirimi kalıcı: açılışta başlatma + pil istisnası istemi
+37
+1.36
+ONT ARAÇ 1.36 — Kontak SMS aç/kapa komutları (886/887)
