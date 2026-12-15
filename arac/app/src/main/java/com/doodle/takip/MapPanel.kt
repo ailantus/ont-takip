@@ -204,7 +204,7 @@ fun DoodleMap(
                 maxZoomLevel = 19.0
                 controller.setZoom(17.0)
                 // Açılışta kendi konumundan başla (yoksa İstanbul varsayılanı)
-                val startPt = current?.let { GeoPoint(it.lat, it.lon) } ?: GeoPoint(41.0082, 28.9784)
+                val startPt = focusPoint?.let { GeoPoint(it.lat, it.lon) } ?: friends.firstOrNull { it.code == "vehicle" }?.let { GeoPoint(it.lat, it.lon) } ?: current?.let { GeoPoint(it.lat, it.lon) } ?: GeoPoint(41.0082, 28.9784)
                 controller.setCenter(startPt)
             }
             container.addView(mv)
@@ -390,7 +390,7 @@ fun DoodleMap(
 
             // Uygulama açılışında ilk konum geldiğinde kendi konumuna ortala (takip başlamasa da)
             // Arkadaş odağı istenmişse onu ezme: önce açılış ortalaması, sonra arkadaş odağı
-            if (!focusPending && fitTrackId == null && current != null && !viewHolder.centeredOnce) {
+            if (!focusPending && fitTrackId == null && current != null && !viewHolder.centeredOnce && focusPoint == null && friends.none { it.code == "vehicle" }) {
                 viewHolder.centeredOnce = true
                 mv.controller.setCenter(GeoPoint(current.lat, current.lon))
                 if (mv.zoomLevel < 17.0) mv.controller.setZoom(17.5)

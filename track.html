@@ -208,7 +208,9 @@ async function api(action, payload){
 }
 function ensureMap(){
   if(map) return;
-  map=L.map("map",{zoomControl:false}).setView([41.042,28.9178],17);
+  let initCenter=[41.042,28.9178];
+  try{ const lp=JSON.parse(localStorage.getItem("ont_track_lastpos")||"null"); if(lp&&lp.lat&&lp.lon) initCenter=[lp.lat,lp.lon]; }catch(e){}
+  map=L.map("map",{zoomControl:false}).setView(initCenter,17);
   L.control.zoom({position:"bottomright"}).addTo(map);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);
 }
@@ -278,6 +280,7 @@ async function refreshLatest(){
         }
       }
     }
+    try{ localStorage.setItem("ont_track_lastpos", JSON.stringify({lat:d.lat,lon:d.lon})); }catch(e){}
     latestPos=d;
     renderChips();
     const kmh=d.speed>300? d.speed/1000 : d.speed;

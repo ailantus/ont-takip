@@ -295,7 +295,21 @@ fun VehicleApp() {
     var fenceLatSel by remember { mutableStateOf(0.0) }
     var fenceLonSel by remember { mutableStateOf(0.0) }
     var historyId by remember { mutableStateOf<String?>(null) }
-    var focusPoint by remember { mutableStateOf<TrackPoint?>(null) }
+    var focusPoint by remember {
+        mutableStateOf<TrackPoint?>(run {
+            try {
+                val lp = context.getSharedPreferences("ont_lastpos", Context.MODE_PRIVATE)
+                val selKey = prefs.getString("sel_vehicle", "") ?: ""
+                val devId = selKey.substringAfter("|", "")
+                var stored = if (devId.isNotEmpty()) lp.getString(devId, null) else null
+                if (stored == null) stored = lp.all.values.filterIsInstance<String>().firstOrNull()
+                val parts = stored?.split(",")
+                val la = parts?.getOrNull(0)?.toDoubleOrNull()
+                val lo = parts?.getOrNull(1)?.toDoubleOrNull()
+                if (la != null && lo != null) TrackPoint(la, lo, 0L) else null
+            } catch (_: Exception) { null }
+        })
+    }
     var focusTick by remember { mutableIntStateOf(0) }
     var zoomDelta by remember { mutableIntStateOf(0) }
     var centeredOnce by remember { mutableStateOf(false) }
@@ -800,6 +814,11 @@ fun VehicleApp() {
                     }
                     lastRaw[keyOf(entry)] = Triple(f.lat, f.lon, f.tsMs)
                     vehicleMap = vehicleMap + (keyOf(entry) to f3)
+                    try {
+                        val lp = context.getSharedPreferences("ont_lastpos", Context.MODE_PRIVATE)
+                        val sval = "${f2.lat},${f2.lon}"
+                        if (lp.getString(entry.deviceId, null) != sval) lp.edit().putString(entry.deviceId, sval).apply()
+                    } catch (_: Exception) {}
                     IgnitionWatcher.check(context, entry.deviceId, entry.label.ifBlank { entry.deviceId }, f2.vehicleIgnition)
                     GeofenceWatcher.check(context, entry.deviceId, entry.label.ifBlank { entry.deviceId }, entry.fenceEnabled, entry.fenceLat, entry.fenceLon, entry.fenceRadius, f2.lat, f2.lon)
                     // Araba konumu hep ortalı: her güncellemede seçili araca ortala (rota görünümünde değilse)
