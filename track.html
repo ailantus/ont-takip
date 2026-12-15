@@ -246,8 +246,12 @@ function renderChips(){
   });
 }
 function animateMarkerTo(mk, target){
+  if(mk._animTarget && Math.abs(mk._animTarget[0]-target[0])<0.00002 && Math.abs(mk._animTarget[1]-target[1])<0.00002) return;
+  mk._animTarget=target;
+  const tok=(mk._animToken=(mk._animToken||0)+1);
   const from=mk.getLatLng(); const start=performance.now(); const dur=1200;
   function step(now){
+    if(mk._animToken!==tok) return;
     const t=Math.min(1,(now-start)/dur);
     mk.setLatLng([from.lat+(target[0]-from.lat)*t, from.lng+(target[1]-from.lng)*t]);
     if(t<1) requestAnimationFrame(step);

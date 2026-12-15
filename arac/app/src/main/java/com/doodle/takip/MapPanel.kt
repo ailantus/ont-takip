@@ -330,7 +330,13 @@ fun DoodleMap(
                     val curPos = m.position
                     val dArr = FloatArray(1)
                     android.location.Location.distanceBetween(curPos.latitude, curPos.longitude, target.latitude, target.longitude, dArr)
-                    if (dArr[0] > 1f) {
+                    val prevAnimTarget = r.animTargets[f.id]
+                    val targetChanged = if (prevAnimTarget == null) true else {
+                        val ta = FloatArray(1)
+                        android.location.Location.distanceBetween(prevAnimTarget.latitude, prevAnimTarget.longitude, target.latitude, target.longitude, ta)
+                        ta[0] > 2f
+                    }
+                    if (dArr[0] > 1f && (targetChanged || r.animators[f.id]?.isRunning != true)) {
                         // Yumuşak kaydırma: pin yeni konuma ışınlanmaz, kayarak ilerler (kamera de eşlik eder)
                         r.animators[f.id]?.cancel()
                         r.animTargets[f.id] = target

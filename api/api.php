@@ -1041,7 +1041,7 @@ try {
                 $devNum = (int)($link['tr_device_num'] ?? 0);
                 $fetchTrPos = function ($ck) use ($base, $devNum, $now) {
                     if ($base === '' || $devNum <= 0) return null;
-                    $from = gmdate('Y-m-d\TH:i:s\Z', (int)($now / 1000) - 7200);
+                    $from = gmdate('Y-m-d\TH:i:s\Z', (int)($now / 1000) - 600);
                     $to = gmdate('Y-m-d\TH:i:s\Z', (int)($now / 1000) + 3600);
                     [$arr, $ck2, $cd] = traccarRequest($base . '/api/positions?deviceId=' . $devNum . '&from=' . urlencode($from) . '&to=' . urlencode($to), 'GET', null, false, $ck);
                     if (!is_array($arr) || !$arr) return null;
