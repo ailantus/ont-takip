@@ -204,6 +204,15 @@ function renderChips(){
     box.appendChild(b);
   });
 }
+function animateMarkerTo(mk, target){
+  const from=mk.getLatLng(); const start=performance.now(); const dur=2400;
+  function step(now){
+    const t=Math.min(1,(now-start)/dur);
+    mk.setLatLng([from.lat+(target[0]-from.lat)*t, from.lng+(target[1]-from.lng)*t]);
+    if(t<1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
 async function refreshLatest(){
   const code=getCode();
   if(!code||!selectedDeviceId) return;
@@ -230,7 +239,7 @@ async function refreshLatest(){
         marker=L.marker([d.lat,d.lon],{icon:carIcon(d.course)}).addTo(map);
         map.setView([d.lat,d.lon], d.moving ? 18 : 17);
       }else{
-        marker.setLatLng([d.lat,d.lon]);
+        animateMarkerTo(marker,[d.lat,d.lon]);
         marker.setIcon(carIcon(d.course));
       }
       marker.bindPopup(`<b>${escapeHtml(d.name||"")}</b><br>${agoText(d.gpsts||d.ts)}`);

@@ -111,7 +111,9 @@ class MapRefs(
     val startMarker: Marker,
     val endMarker: Marker,
     val currentMarker: Marker,
-    val friendMarkers: MutableMap<String, Marker> = mutableMapOf()
+    val friendMarkers: MutableMap<String, Marker> = mutableMapOf(),
+    val animators: MutableMap<String, android.animation.ValueAnimator> = mutableMapOf(),
+    val animTargets: MutableMap<String, GeoPoint> = mutableMapOf()
 )
 
 private val FriendPalette = listOf(
@@ -313,7 +315,33 @@ fun DoodleMap(
                         }
                         r.friendMarkers[f.id] = m
                     }
-                    m.position = GeoPoint(f.lat, f.lon)
+                    val target = GeoPoint(f.lat, f.lon)
+                    val curPos = m.position
+                    val dArr = FloatArray(1)
+                    android.location.Location.distanceBetween(curPos.latitude, curPos.longitude, target.latitude, target.longitude, dArr)
+                    if (dArr[0] > 1f) {
+                        // Yumuşak kaydırma: pin yeni konuma ışınlanmaz, kayarak ilerler (kamera de eşlik eder)
+                        r.animators[f.id]?.cancel()
+                        r.animTargets[f.id] = target
+                        val startLat = curPos.latitude
+                        val startLon = curPos.longitude
+                        val animator = android.animation.ValueAnimator.ofFloat(0f, 1f)
+                        animator.duration = 2400
+                        animator.interpolator = android.view.animation.LinearInterpolator()
+                        animator.addUpdateListener { anim ->
+                            val t = anim.animatedValue as Float
+                            val lat2 = startLat + (target.latitude - startLat) * t
+                            val lon2 = startLon + (target.longitude - startLon) * t
+                            m.position = GeoPoint(lat2, lon2)
+                            val fp = focusPoint
+                            if (fp != null && kotlin.math.abs(fp.lat - target.latitude) < 0.000001 && kotlin.math.abs(fp.lon - target.longitude) < 0.000001) {
+                                mv.controller.setCenter(GeoPoint(lat2, lon2))
+                            }
+                            mv.invalidate()
+                        }
+                        animator.start()
+                        r.animators[f.id] = animator
+                    }
                     val stale = System.currentTimeMillis() - f.receivedMs > 5 * 60 * 1000
                     val desiredTitle = when {
                         f.code == "vehicle" && f.vehicleStatus.isNotBlank() -> "${f.name} • ${f.vehicleStatus}"
@@ -329,6 +357,8 @@ fun DoodleMap(
                 }
                 val staleIds = r.friendMarkers.keys.filter { it !in seenIds }
                 for (id in staleIds) {
+                    r.animators.remove(id)?.cancel()
+                    r.animTargets.remove(id)
                     r.friendMarkers.remove(id)?.let { mv.overlayManager.remove(it) }
                 }
             }
@@ -352,7 +382,12 @@ fun DoodleMap(
                     val center = mv.mapCenter
                     val res = FloatArray(1)
                     android.location.Location.distanceBetween(center.latitude, center.longitude, target.latitude, target.longitude, res)
-                    if (res[0] > 25f) {
+                    val animatingToTarget = r.animTargets.values.any { at ->
+                        val dd = FloatArray(1)
+                        android.location.Location.distanceBetween(at.latitude, at.longitude, target.latitude, target.longitude, dd)
+                        dd[0] < 5f
+                    }
+                    if (res[0] > 25f && !animatingToTarget) {
                         mv.controller.animateTo(target)
                     }
                     if (kotlin.math.abs(mv.zoomLevel - focusZoom) > 0.3) {
