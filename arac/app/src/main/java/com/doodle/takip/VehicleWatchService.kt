@@ -66,8 +66,9 @@ object IgnitionWatcher {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .build()
+        val nid = (deviceId.hashCode() and 0x7fffffff).takeIf { it != 0 } ?: 1
         try {
-            NotificationManagerCompat.from(ctx).notify(deviceId.hashCode(), notif)
+            NotificationManagerCompat.from(ctx).notify(nid, notif)
         } catch (_: Exception) {}
     }
 }
@@ -104,7 +105,8 @@ object GeofenceWatcher {
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setAutoCancel(true)
                     .build()
-                try { NotificationManagerCompat.from(ctx).notify((deviceId + "fence").hashCode(), notif) } catch (_: Exception) {}
+                val nid = ((deviceId + "fence").hashCode() and 0x7fffffff).takeIf { it != 0 } ?: 2
+                try { NotificationManagerCompat.from(ctx).notify(nid, notif) } catch (_: Exception) {}
             } else if (prev == "out" && inside) {
                 p.edit().putString(key, "in").apply()
             }
