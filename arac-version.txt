@@ -1,3 +1,3 @@
-42
-1.41
-ONT ARAÇ 1.41 — Dururken konum sabitleme güçlendirildi (sunucu+uygulama+site)
+43
+1.42
+ONT ARAÇ 1.42 — Kontak SMS'leri tek dokunuşla kapatılır (8870000 dogrudan gonderilir)

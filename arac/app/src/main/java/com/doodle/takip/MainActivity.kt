@@ -175,6 +175,17 @@ fun openDirections(context: Context, lat: Double, lon: Double) {
 }
 
 /** Cihaz SIM'ine SMS komutu gönderme ekranını açar (gönderme kullanıcı onayıyle). */
+fun sendSmsDirect(context: Context, number: String, body: String): Boolean {
+    return try {
+        @Suppress("DEPRECATION")
+        val sm = android.telephony.SmsManager.getDefault()
+        sm.sendTextMessage(number, null, body, null, null)
+        true
+    } catch (_: Exception) {
+        false
+    }
+}
+
 fun openSmsComposer(context: Context, number: String, body: String) {
     try {
         val intent = Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:$number")).apply {
@@ -627,6 +638,21 @@ fun VehicleApp() {
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { hasPermission = hasLocationPermission(context) }
+
+    var pendingSmsCmd by remember { mutableStateOf("") }
+    var pendingSmsNum by remember { mutableStateOf("") }
+    val smsPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (pendingSmsCmd.isNotEmpty()) {
+            if (granted && sendSmsDirect(context, pendingSmsNum, pendingSmsCmd)) {
+                Toast.makeText(context, "📩 Kapatma komutu gönderildi: $pendingSmsCmd — cihaz SET OK cevabı verecektir", Toast.LENGTH_LONG).show()
+            } else {
+                openSmsComposer(context, pendingSmsNum, pendingSmsCmd)
+            }
+        }
+        pendingSmsCmd = ""
+    }
 
     LaunchedEffect(Unit) {
         if (!hasPermission) permissionLauncher.launch(permissionList())
@@ -1486,7 +1512,22 @@ fun VehicleApp() {
                     )
                     for ((label, cmd) in commands) {
                         SketchButton(label, Color.White, modifier = Modifier.fillMaxWidth(), fontSize = 13, heightDp = 42) {
-                            openSmsComposer(context, smsNumber.trim(), cmd)
+                            if (cmd == "8870000") {
+                                // Kontak SMS'lerini kapat: izin varsa doğrudan gönder, yoksa izin iste (verilmezse mesaj uygulamasını aç)
+                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) {
+                                    if (sendSmsDirect(context, smsNumber.trim(), cmd)) {
+                                        Toast.makeText(context, "📩 Kapatma komutu gönderildi: $cmd — cihaz SET OK cevabı verecektir", Toast.LENGTH_LONG).show()
+                                    } else {
+                                        openSmsComposer(context, smsNumber.trim(), cmd)
+                                    }
+                                } else {
+                                    pendingSmsCmd = cmd
+                                    pendingSmsNum = smsNumber.trim()
+                                    smsPermLauncher.launch(Manifest.permission.SEND_SMS)
+                                }
+                            } else {
+                                openSmsComposer(context, smsNumber.trim(), cmd)
+                            }
                         }
                         Spacer(Modifier.height(6.dp))
                     }
