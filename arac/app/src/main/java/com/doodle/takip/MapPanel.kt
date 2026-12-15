@@ -337,7 +337,7 @@ fun DoodleMap(
                         val startLat = curPos.latitude
                         val startLon = curPos.longitude
                         val animator = android.animation.ValueAnimator.ofFloat(0f, 1f)
-                        animator.duration = 2400
+                        animator.duration = 1200
                         animator.interpolator = android.view.animation.LinearInterpolator()
                         animator.addUpdateListener { anim ->
                             val t = anim.animatedValue as Float

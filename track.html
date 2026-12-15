@@ -179,7 +179,8 @@ function fmtDate(ms){
 function agoText(ms){
   if(!ms) return "bilinmiyor";
   const s=Math.max(0,Math.floor((Date.now()-ms)/1000));
-  if(s<60) return "şimdi";
+  if(s<5) return "şimdi";
+  if(s<60) return s+" sn önce";
   if(s<3600) return Math.floor(s/60)+" dk önce";
   if(s<86400) return Math.floor(s/3600)+" sa önce";
   return Math.floor(s/86400)+" gün önce";
@@ -245,7 +246,7 @@ function renderChips(){
   });
 }
 function animateMarkerTo(mk, target){
-  const from=mk.getLatLng(); const start=performance.now(); const dur=2400;
+  const from=mk.getLatLng(); const start=performance.now(); const dur=1200;
   function step(now){
     const t=Math.min(1,(now-start)/dur);
     mk.setLatLng([from.lat+(target[0]-from.lat)*t, from.lng+(target[1]-from.lng)*t]);
@@ -691,7 +692,7 @@ if(getToken()){
     loadStatus();
   }).catch(()=>{ loadStatus(); });
 }
-setInterval(()=>{ if(document.visibilityState==="visible"&&selectedDeviceId) refreshLatest(); },3000);
+setInterval(()=>{ if(document.visibilityState==="visible"&&selectedDeviceId) refreshLatest(); },2000);
 </script>
 </body>
 </html>

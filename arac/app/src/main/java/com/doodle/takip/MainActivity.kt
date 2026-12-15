@@ -54,6 +54,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.rememberScrollState
@@ -203,6 +204,17 @@ fun SketchCard(
     ) { content() }
 }
 
+/** Cihaz zamanından (gpsts) veri yaşı: saniye hassasiyetinde */
+fun ageText(tsMs: Long, nowMs: Long): String {
+    val sec = ((nowMs - tsMs) / 1000).coerceAtLeast(0)
+    return when {
+        sec < 5 -> "şimdi"
+        sec < 60 -> "$sec sn önce"
+        sec < 3600 -> "${sec / 60} dk önce"
+        else -> "${sec / 3600} sa önce"
+    }
+}
+
 fun lastSeenText(receivedMs: Long): String {
     val diffSec = ((System.currentTimeMillis() - receivedMs) / 1000).coerceAtLeast(0)
     return when {
@@ -253,6 +265,13 @@ fun VehicleApp() {
     var vehicleMap by remember { mutableStateOf<Map<String, Friend>>(emptyMap()) }
     var phoneLoc by remember { mutableStateOf<TrackPoint?>(null) }
     val stablePending = remember { mutableMapOf<String, Int>() }
+    var nowTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000)
+            nowTick = System.currentTimeMillis()
+        }
+    }
     val phoneLock = remember { object { var lat = 0.0; var lon = 0.0; var has = false } }
     var historyPoints by remember { mutableStateOf<List<TrackPoint>>(emptyList()) }
     var calYear by remember { mutableIntStateOf(java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)) }
@@ -777,7 +796,7 @@ fun VehicleApp() {
                     }
                 }
             }
-            delay(3_000)
+            delay(2_000)
         }
     }
 
@@ -977,7 +996,7 @@ fun VehicleApp() {
                     if (v.vehicleStatus.isNotBlank()) append(v.vehicleStatus)
                     if (v.vehicleMoving && v.vehicleSpeedKmh >= 1.0) append(if (isNotEmpty()) " • " else "").append("${String.format(java.util.Locale("tr", "TR"), "%.1f", v.vehicleSpeedKmh)} km/sa")
                     if (v.vehicleTotalKm > 0) append(if (isNotEmpty()) " • " else "").append("Toplam ${formatDistance(v.vehicleTotalKm * 1000)}")
-                    append(if (isNotEmpty()) " • " else "").append(lastSeenText(v.receivedMs))
+                    append(if (isNotEmpty()) " • " else "").append(ageText(v.tsMs, nowTick))
                     if (distText.isNotEmpty()) append(" • $distText uzakta")
                 }
                 Text(info, fontSize = 13.sp, color = Color(0xFF6B6257))
@@ -1363,6 +1382,7 @@ fun VehicleApp() {
                         "🔗 Sunucu: Traccar (Bizim Sunucu)" to "8040000 82.70.251.87 5023",
                         "🔁 Sunucu: iTrackSafe (Geri Al)" to "8040000 s2.itracksafe.com 8000",
                         "🌐 APN Ayarla (internet)" to "8030000 internet",
+                        "⏱ ACC Açık Aralık 5 sn" to "8050000 5",
                         "⏱ ACC Açık Aralık 10 sn" to "8050000 10",
                         "⏱ ACC Kapalı Aralık 300 sn" to "8090000 300"
                     )

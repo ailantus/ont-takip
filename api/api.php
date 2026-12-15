@@ -1029,7 +1029,7 @@ try {
         $link = $st->fetch();
         if (!$link) out(['ok' => true, 'linked' => false]);
         $now = time() * 1000;
-        $cacheMs = (($link['source'] ?? 'gps51') === 'traccar') ? 3000 : 25000;
+        $cacheMs = (($link['source'] ?? 'gps51') === 'traccar') ? 1000 : 25000;
         $freshCache = ((int)$link['last_fetch'] > $now - $cacheMs) && ((float)$link['last_lat'] != 0.0 || (float)$link['last_lon'] != 0.0);
         if (!$freshCache) {
             $token = (string)$link['token'];
