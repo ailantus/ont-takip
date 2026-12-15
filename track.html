@@ -260,7 +260,7 @@ async function refreshLatest(){
     const d=await api("vehicle_get",{code,deviceid:selectedDeviceId});
     if(!d.linked){ $("vehicleInfo").textContent="Araç bağlı değil"; return; }
     if(latestPos && !d.moving && d.lat && latestPos.lat){
-      if(hav(latestPos.lat,latestPos.lon,d.lat,d.lon) < 10){ d.lat=latestPos.lat; d.lon=latestPos.lon; }
+      if(hav(latestPos.lat,latestPos.lon,d.lat,d.lon) < 30){ d.lat=latestPos.lat; d.lon=latestPos.lon; }
     }
     latestPos=d;
     renderChips();

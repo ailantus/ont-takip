@@ -252,6 +252,8 @@ fun VehicleApp() {
     var selectedKey by remember { mutableStateOf(prefs.getString("sel_vehicle", "") ?: "") }
     var vehicleMap by remember { mutableStateOf<Map<String, Friend>>(emptyMap()) }
     var phoneLoc by remember { mutableStateOf<TrackPoint?>(null) }
+    val stablePending = remember { mutableMapOf<String, Int>() }
+    val phoneLock = remember { object { var lat = 0.0; var lon = 0.0; var has = false } }
     var historyPoints by remember { mutableStateOf<List<TrackPoint>>(emptyList()) }
     var calYear by remember { mutableIntStateOf(java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)) }
     var calMonth by remember { mutableIntStateOf(java.util.Calendar.getInstance().get(java.util.Calendar.MONTH)) }
@@ -655,8 +657,21 @@ fun VehicleApp() {
             val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
             val listener = object : LocationListener {
                 override fun onLocationChanged(loc: Location) {
+                    var lat = loc.latitude; var lon = loc.longitude
+                    if (phoneLock.has) {
+                        val rr = FloatArray(1)
+                        Location.distanceBetween(phoneLock.lat, phoneLock.lon, lat, lon, rr)
+                        val spd = if (loc.hasSpeed()) loc.speed else -1f
+                        if (rr[0] < 10f && spd < 0.3f) {
+                            lat = phoneLock.lat; lon = phoneLock.lon
+                        } else {
+                            phoneLock.lat = lat; phoneLock.lon = lon
+                        }
+                    } else {
+                        phoneLock.lat = lat; phoneLock.lon = lon; phoneLock.has = true
+                    }
                     phoneLoc = TrackPoint(
-                        loc.latitude, loc.longitude,
+                        lat, lon,
                         if (loc.time > 0) loc.time else System.currentTimeMillis(),
                         if (loc.hasSpeed()) loc.speed else -1f,
                         if (loc.hasAccuracy()) loc.accuracy else -1f
@@ -719,13 +734,31 @@ fun VehicleApp() {
             for (entry in snapshotList) {
                 val f = fetchVehicle(entry)
                 if (f != null) {
-                    // Park halindeyken GPS titreşimini (10 m altı) yoksay: pin takılmasın
+                    // Park halinde konum kilidi: 30 m altı titreşimleri ve tekil sıçramaları yoksay.
+                    // Gerçek yer değişimi peş peşe 3 örnekle (yaklaşık 9 sn) doğrulanırsa kabul edilir.
                     val prev = vehicleMap[keyOf(entry)]
                     var f2 = f
-                    if (prev != null && (!f.vehicleMoving || f.vehicleSpeedKmh < 1.0)) {
+                    val effMoving = f.vehicleMoving && f.vehicleSpeedKmh >= 1.0
+                    if (prev != null) {
                         val r = FloatArray(1)
                         Location.distanceBetween(prev.lat, prev.lon, f.lat, f.lon, r)
-                        if (r[0] < 10f) f2 = f.copy(lat = prev.lat, lon = prev.lon)
+                        if (!effMoving) {
+                            if (r[0] < 30f) {
+                                f2 = f.copy(lat = prev.lat, lon = prev.lon)
+                                stablePending.remove(keyOf(entry))
+                            } else {
+                                val cnt = (stablePending[keyOf(entry)] ?: 0) + 1
+                                stablePending[keyOf(entry)] = cnt
+                                if (cnt < 3) {
+                                    f2 = f.copy(lat = prev.lat, lon = prev.lon)
+                                } else {
+                                    stablePending.remove(keyOf(entry))
+                                }
+                            }
+                        } else {
+                            stablePending.remove(keyOf(entry))
+                            if (r[0] < 5f) f2 = f.copy(lat = prev.lat, lon = prev.lon)
+                        }
                     }
                     vehicleMap = vehicleMap + (keyOf(entry) to f2)
                     IgnitionWatcher.check(context, entry.deviceId, entry.label.ifBlank { entry.deviceId }, f2.vehicleIgnition)
