@@ -265,6 +265,7 @@ fun VehicleApp() {
     var vehicleMap by remember { mutableStateOf<Map<String, Friend>>(emptyMap()) }
     var phoneLoc by remember { mutableStateOf<TrackPoint?>(null) }
     val stablePending = remember { mutableMapOf<String, Int>() }
+    val lastRaw = remember { mutableMapOf<String, Triple<Double, Double, Long>>() }
     var nowTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -783,14 +784,29 @@ fun VehicleApp() {
                             if (r[0] < 5f) f2 = f.copy(lat = prev.lat, lon = prev.lon)
                         }
                     }
-                    vehicleMap = vehicleMap + (keyOf(entry) to f2)
+                    // Dead reckoning: paketler arası boşlukta son segment hızıyla ileriye tahmin et (geriden gelme hissini kaldırır)
+                    var f3 = f2
+                    val rawPrev = lastRaw[keyOf(entry)]
+                    if (effMoving && rawPrev != null && f.tsMs > rawPrev.third) {
+                        val dtSec = (f.tsMs - rawPrev.third) / 1000.0
+                        if (dtSec in 1.0..300.0) {
+                            val ageSec = ((System.currentTimeMillis() - f.tsMs) / 1000.0).coerceIn(0.0, 45.0)
+                            if (ageSec > 1.0) {
+                                val dLat = f.lat + ((f.lat - rawPrev.first) / dtSec) * ageSec * 0.85
+                                val dLon = f.lon + ((f.lon - rawPrev.second) / dtSec) * ageSec * 0.85
+                                f3 = f2.copy(lat = dLat, lon = dLon)
+                            }
+                        }
+                    }
+                    lastRaw[keyOf(entry)] = Triple(f.lat, f.lon, f.tsMs)
+                    vehicleMap = vehicleMap + (keyOf(entry) to f3)
                     IgnitionWatcher.check(context, entry.deviceId, entry.label.ifBlank { entry.deviceId }, f2.vehicleIgnition)
                     GeofenceWatcher.check(context, entry.deviceId, entry.label.ifBlank { entry.deviceId }, entry.fenceEnabled, entry.fenceLat, entry.fenceLon, entry.fenceRadius, f2.lat, f2.lon)
                     // Araba konumu hep ortalı: her güncellemede seçili araca ortala (rota görünümünde değilse)
                     if (historyId == null && selected != null && keyOf(entry) == keyOf(selected)) {
                         val fp = focusPoint
                         if (fp == null || kotlin.math.abs(fp.lat - f2.lat) > 0.00001 || kotlin.math.abs(fp.lon - f2.lon) > 0.00001) {
-                            focusPoint = TrackPoint(f2.lat, f2.lon, f2.tsMs, f2.accuracyM)
+                            focusPoint = TrackPoint(f3.lat, f3.lon, f3.tsMs, f3.accuracyM)
                             focusTick++
                         }
                     }
@@ -1382,6 +1398,7 @@ fun VehicleApp() {
                         "🔗 Sunucu: Traccar (Bizim Sunucu)" to "8040000 82.70.251.87 5023",
                         "🔁 Sunucu: iTrackSafe (Geri Al)" to "8040000 s2.itracksafe.com 8000",
                         "🌐 APN Ayarla (internet)" to "8030000 internet",
+                        "⏱ ACC Açık Aralık 3 sn" to "8050000 3",
                         "⏱ ACC Açık Aralık 5 sn" to "8050000 5",
                         "⏱ ACC Açık Aralık 10 sn" to "8050000 10",
                         "⏱ ACC Kapalı Aralık 300 sn" to "8090000 300"

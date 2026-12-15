@@ -1048,7 +1048,7 @@ try {
                     $best = null; $bestTs = -1;
                     foreach ($arr as $pos) {
                         if (!is_array($pos) || !isset($pos['latitude'], $pos['longitude'])) continue;
-                        $ts = isset($pos['deviceTime']) ? strtotime((string)$pos['deviceTime']) : 0;
+                        $ts = isset($pos['serverTime']) ? strtotime((string)$pos['serverTime']) : (isset($pos['deviceTime']) ? strtotime((string)$pos['deviceTime']) : 0);
                         if ($ts !== false && $ts >= $bestTs) { $bestTs = $ts; $best = $pos; }
                     }
                     return $best;

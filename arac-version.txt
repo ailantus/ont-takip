@@ -1,3 +1,3 @@
-33
-1.32
-ONT ARAÇ 1.32 — Konum takılması giderildi (animasyon yeniden başlatma koruması + hızlı sunucu sorgusu)
+34
+1.33
+ONT ARAÇ 1.33 — Konum tahmini (dead reckoning) ile anlık ilerleme

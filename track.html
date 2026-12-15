@@ -267,6 +267,17 @@ async function refreshLatest(){
     if(latestPos && !d.moving && d.lat && latestPos.lat){
       if(hav(latestPos.lat,latestPos.lon,d.lat,d.lon) < 30){ d.lat=latestPos.lat; d.lon=latestPos.lon; }
     }
+    let dispLat=d.lat, dispLon=d.lon;
+    if(d.moving && latestPos && d.gpsts && latestPos.gpsts && d.gpsts>latestPos.gpsts){
+      const dtSec=(d.gpsts-latestPos.gpsts)/1000;
+      if(dtSec>=1 && dtSec<=300){
+        const ageSec=Math.min(Math.max(0,(Date.now()-d.gpsts)/1000),45);
+        if(ageSec>1){
+          dispLat=d.lat+((d.lat-latestPos.lat)/dtSec)*ageSec*0.85;
+          dispLon=d.lon+((d.lon-latestPos.lon)/dtSec)*ageSec*0.85;
+        }
+      }
+    }
     latestPos=d;
     renderChips();
     const kmh=d.speed>300? d.speed/1000 : d.speed;
@@ -283,10 +294,10 @@ async function refreshLatest(){
     if(d.lat&&d.lon){
       ensureMap();
       if(!marker){
-        marker=L.marker([d.lat,d.lon],{icon:carIcon(d.course)}).addTo(map);
-        map.setView([d.lat,d.lon], d.moving ? 18 : 17);
+        marker=L.marker([dispLat,dispLon],{icon:carIcon(d.course)}).addTo(map);
+        map.setView([dispLat,dispLon], d.moving ? 18 : 17);
       }else{
-        animateMarkerTo(marker,[d.lat,d.lon]);
+        animateMarkerTo(marker,[dispLat,dispLon]);
         marker.setIcon(carIcon(d.course));
       }
       marker.bindPopup(`<b>${escapeHtml(d.name||"")}</b><br>${agoText(d.gpsts||d.ts)}`);
