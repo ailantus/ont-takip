@@ -110,6 +110,35 @@
   </div>
     </div>
   </div>
+  <div style="margin-top:12px;border-top:2px dashed #2B2B2B33;padding-top:10px;">
+    <div id="smsHead" style="font-weight:900;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;">📩 SMS Komutları <span id="smsGear" style="display:inline-block;">⚙</span></div>
+    <div id="smsBody" style="display:none;">
+      <label class="flabel" for="smsInput">CİHAZ SIM NUMARASI</label>
+      <input id="smsInput" type="tel" value="+905320540665">
+      <div id="smsCmds" style="display:flex;flex-direction:column;gap:6px;margin-top:8px;"></div>
+      <div class="info" style="font-size:11px;margin-top:6px;">Düğmeye basınca mesaj uygulaması komut hazır açılır; göndermek için orada Gönder'e basın.</div>
+    </div>
+  </div>
+  <div style="margin-top:12px;border-top:2px dashed #2B2B2B33;padding-top:10px;">
+    <div id="addHead" style="font-weight:900;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;">➕ Araç Ekle <span id="addGear" style="display:inline-block;">⚙</span></div>
+    <div id="addBody" style="display:none;">
+      <div class="row" style="margin-top:8px;">
+        <button class="btn white" id="addSrcTraccar" style="flex:1;">Traccar (Bizim Sunucu)</button>
+        <button class="btn white" id="addSrcGps51" style="flex:1;">GPS51 / iTrackSafe</button>
+      </div>
+      <label class="flabel" for="addDeviceId">CİHAZ ID</label><input id="addDeviceId" type="text">
+      <label class="flabel" for="addPlate">PLAKA</label><input id="addPlate" type="text">
+      <label class="flabel" for="addSim">CİHAZ SIM NUMARASI</label><input id="addSim" type="tel">
+      <div id="addUrlWrap"><label class="flabel" for="addUrl">TRACCAR ADRESİ</label><input id="addUrl" type="text" value="https://82.70.251.87"></div>
+      <label class="flabel" id="addUserLabel" for="addUser">TRACCAR KULLANICI E-POSTASI</label><input id="addUser" type="text">
+      <label class="flabel" for="addPass">PAROLA</label><input id="addPass" type="password">
+      <div class="row"><button class="btn green" id="addBtn" style="flex:1;">➕ Aracı Ekle</button></div>
+      <div class="err" id="addErr"></div>
+    </div>
+  </div>
+  <div style="margin-top:12px;border-top:2px dashed #2B2B2B33;padding-top:10px;">
+    <div class="row"><button class="btn" id="shareAppBtn" style="flex:1;background:#FFD93D;">📤 Uygulamayı Paylaş</button></div>
+  </div>
   <div class="err" id="appErr"></div>
 </div>
 </div>
@@ -129,7 +158,17 @@
 <script>
 const $=id=>document.getElementById(id);
 const API="api/api.php";
-let map=null, marker=null, line=null, vehicles=[], selectedDeviceId=null, latestPos=null, myLoc=null;
+let map=null, marker=null, line=null, vehicles=[], selectedDeviceId=null, latestPos=null, myLoc=null, myMarker=null;
+function updateMyMarker(){
+  if(!myLoc) return;
+  ensureMap();
+  if(!myMarker){
+    myMarker=L.circleMarker([myLoc.lat,myLoc.lon],{radius:8,color:"#2B2B2B",weight:2,fillColor:"#4D96FF",fillOpacity:1}).addTo(map);
+    myMarker.bindPopup("Ben");
+  }else{
+    myMarker.setLatLng([myLoc.lat,myLoc.lon]);
+  }
+}
 
 function normCode(s){ return (s||"").toLowerCase().replace(/[^a-z0-9]/g,""); }
 function getCode(){ return normCode(localStorage.getItem("ont_track_mycode")||""); }
@@ -183,7 +222,8 @@ async function loadStatus(){
     const d=await api("gps51_status",{code});
     vehicles=d.vehicles||[];
     renderChips();
-    $("statusLine").textContent=vehicles.length? (vehicles.length+" araç bağlı") : "Hesabınıza bağlı araç yok";
+    const accEmail=localStorage.getItem("ont_track_email")||"";
+    $("statusLine").textContent=(accEmail?accEmail+" • ":"")+(vehicles.length? (vehicles.length+" araç bağlı") : "Hesabınıza bağlı araç yok");
     $("appErr").textContent="";
     if(vehicles.length && !vehicles.some(v=>v.deviceId===selectedDeviceId)) selectedDeviceId=vehicles[0].deviceId;
     await refreshLatest();
@@ -226,8 +266,10 @@ async function refreshLatest(){
     renderChips();
     const kmh=d.speed>300? d.speed/1000 : d.speed;
     const dist=myLoc? " • "+fmtDist(hav(myLoc.lat,myLoc.lon,d.lat,d.lon))+" uzakta":"";
+    const effMoving = d.moving && kmh>=1;
+    const vName=(d.name||selectedDeviceId).replace(/^🚗\s*/,"");
     $("vehicleInfo").innerHTML=
-      `<b>🚗 ${escapeHtml(d.name||selectedDeviceId)}</b><br>`+
+      `<b>${effMoving?"🟢":"⚪"} 🚗 ${escapeHtml(vName)}</b><br>`+
       `${d.status? `<b>${escapeHtml(d.status)}</b> • `:""}${d.moving&&kmh>=1? Number(kmh).toFixed(1).replace(".",",")+" km/sa • ":""}${agoText(d.gpsts||d.ts)}${dist}<br>`+
       `${d.totalKm? "Toplam: "+fmtDist(d.totalKm*1000)+"<br>":""}`+
       `${Number(d.lat).toFixed(7)}, ${Number(d.lon).toFixed(7)}`;
@@ -348,6 +390,7 @@ function applyVehicleFuelUI(){
   const inp=$("fuelInput"); if(inp) inp.value=(v&&v.fuelL100>0)?String(v.fuelL100).replace(".",","):"";
   const plate=$("plateInput"); if(plate&&v) plate.value=v.name||v.deviceId;
   markFuelTypeChips(); renderFuelInfo();
+  applySimUI();
 }
 function toggleSection(headId, bodyId, gearId){
   const head=$(headId), body=$(bodyId), gear=$(gearId); if(!head||!body) return;
@@ -356,6 +399,37 @@ function toggleSection(headId, bodyId, gearId){
     body.style.display=open?"none":"";
     if(gear) gear.style.transform=open?"":"rotate(45deg)";
   });
+}
+
+const SMS_COMMANDS=[
+  ["📍 Konumu Sor","6690000"],
+  ["🔗 Sunucu: Traccar (Bizim Sunucu)","8040000 82.70.251.87 5023"],
+  ["🔁 Sunucu: iTrackSafe (Geri Al)","8040000 s2.itracksafe.com 8000"],
+  ["🌐 APN Ayarla (internet)","8030000 internet"],
+  ["⏱ ACC Açık Aralık 10 sn","8050000 10"],
+  ["⏱ ACC Kapalı Aralık 300 sn","8090000 300"]
+];
+function simKey(){ return "ont_track_sim_"+(selectedDeviceId||"genel"); }
+function applySimUI(){
+  const inp=$("smsInput"); if(!inp) return;
+  const stored=localStorage.getItem(simKey());
+  inp.value=stored||(selectedDeviceId==="6028277000"?"+905320540665":"");
+  renderSmsCmds();
+}
+function renderSmsCmds(){
+  const box=$("smsCmds"); if(!box) return;
+  const num=(($("smsInput")||{}).value||"").trim().replace(/[^0-9+]/g,"");
+  box.innerHTML=SMS_COMMANDS.map(([label,cmd])=>
+    `<a class="btn white" style="text-decoration:none;" href="sms:${num}?&body=${encodeURIComponent(cmd)}">${label}</a>`
+  ).join("");
+}
+let addTraccar=true;
+function markAddSrc(){
+  const t=$("addSrcTraccar"), g=$("addSrcGps51");
+  if(t){ t.style.background=addTraccar?"#4D96FF":"#fff"; t.style.color=addTraccar?"#fff":"#2B2B2B"; }
+  if(g){ g.style.background=!addTraccar?"#4D96FF":"#fff"; g.style.color=!addTraccar?"#fff":"#2B2B2B"; }
+  const w=$("addUrlWrap"); if(w) w.style.display=addTraccar?"":"none";
+  const l=$("addUserLabel"); if(l) l.textContent=addTraccar?"TRACCAR KULLANICI E-POSTASI":"GPS51 KULLANICI ADI";
 }
 
 function renderCal(){
@@ -454,6 +528,44 @@ $("fuelSaveBtn")?.addEventListener("click",async()=>{
   }catch(e){ $("appErr").textContent=String(e.message||e); }
 });
 $("fuelRefreshBtn")?.addEventListener("click",()=>fetchFuelPrices(true));
+toggleSection("smsHead","smsBody","smsGear");
+toggleSection("addHead","addBody","addGear");
+$("smsInput")?.addEventListener("input",()=>{
+  if(selectedDeviceId) localStorage.setItem(simKey(), $("smsInput").value.trim());
+  renderSmsCmds();
+});
+$("addSrcTraccar")?.addEventListener("click",()=>{ addTraccar=true; markAddSrc(); });
+$("addSrcGps51")?.addEventListener("click",()=>{ addTraccar=false; markAddSrc(); });
+$("addBtn")?.addEventListener("click",async()=>{
+  const code=getCode(), nd=$("addDeviceId").value.trim(), plate=$("addPlate").value.trim(), sim=$("addSim").value.trim(), user=$("addUser").value.trim(), pass=$("addPass").value;
+  $("addErr").textContent="";
+  if(code.length<4){ $("addErr").textContent="Önce giriş yapın"; return; }
+  if(!nd||!user||!pass){ $("addErr").textContent="Cihaz ID, kullanıcı adı ve parola gerekli"; return; }
+  try{
+    if(addTraccar){
+      await api("traccar_set",{code,url:$("addUrl").value.trim(),username:user,password:pass,deviceid:nd,name:plate});
+    }else{
+      await api("gps51_set",{code,username:user,password:pass,deviceid:nd,name:plate});
+    }
+    if(sim) localStorage.setItem("ont_track_sim_"+nd, sim);
+    selectedDeviceId=nd;
+    $("addDeviceId").value=""; $("addPlate").value=""; $("addSim").value=""; $("addUser").value=""; $("addPass").value="";
+    $("addBody").style.display="none"; const ag=$("addGear"); if(ag) ag.style.transform="";
+    $("appErr").textContent="🚗 Araç hesabınıza eklendi";
+    await loadStatus();
+  }catch(e){ $("addErr").textContent=String(e.message||e); }
+});
+$("shareAppBtn")?.addEventListener("click",async()=>{
+  const data={title:"ONT ARAÇ", text:"🚗 ONT ARAÇ — Arabamın yerini anlık takip ediyorum\nİndir: https://github.com/ailantus/ont-takip/releases/latest", url:"https://bekon.rf.gd/track.html"};
+  try{
+    if(navigator.share){ await navigator.share(data); }
+    else{
+      await navigator.clipboard.writeText(data.text+"\n"+data.url);
+      $("appErr").textContent="Bağlantı kopyalandı 📋";
+    }
+  }catch(e){ /* kullanıcı vazgeçti */ }
+});
+markAddSrc();
 $("calPrev").addEventListener("click",()=>{ calCursor.setMonth(calCursor.getMonth()-1); loadCalMonth(); });
 $("calNext").addEventListener("click",()=>{ calCursor.setMonth(calCursor.getMonth()+1); loadCalMonth(); });
 $("routeBackBtn").addEventListener("click",()=>{
@@ -549,7 +661,7 @@ $("removeBtn").addEventListener("click",async()=>{
 ensureMap();
 refreshAccUI();
 if(navigator.geolocation){
-  navigator.geolocation.watchPosition(p=>{ myLoc={lat:p.coords.latitude,lon:p.coords.longitude}; },()=>{},{enableHighAccuracy:true,maximumAge:10000});
+  navigator.geolocation.watchPosition(p=>{ myLoc={lat:p.coords.latitude,lon:p.coords.longitude}; updateMyMarker(); },()=>{},{enableHighAccuracy:true,maximumAge:10000});
 }
 if(getToken()){
   api("me",{}).then(d=>{
