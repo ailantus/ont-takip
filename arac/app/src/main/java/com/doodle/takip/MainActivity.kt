@@ -94,7 +94,8 @@ data class Friend(
     val vehicleStatus: String = "",
     val vehicleTotalKm: Double = 0.0,
     val vehicleMoving: Boolean = false,
-    val vehicleSpeedKmh: Double = 0.0
+    val vehicleSpeedKmh: Double = 0.0,
+    val vehicleIgnition: Boolean = false
 )
 
 object Ui {
@@ -354,6 +355,7 @@ fun VehicleApp() {
     }
 
     fun doLogout() {
+        VehicleWatchService.stop(context)
         AccountSync.logout()
         isLoggedIn = false
         accountEmail = ""
@@ -659,7 +661,8 @@ fun VehicleApp() {
                 vehicleStatus = resp.optString("status", ""),
                 vehicleTotalKm = resp.optDouble("totalKm", 0.0),
                 vehicleMoving = resp.optBoolean("moving", false),
-                vehicleSpeedKmh = kmh
+                vehicleSpeedKmh = kmh,
+                vehicleIgnition = resp.optBoolean("ignition", resp.optString("status", "").contains("Açık") || resp.optString("status", "").contains("ACC On"))
             )
         } catch (_: Exception) {
             null
@@ -687,6 +690,7 @@ fun VehicleApp() {
                         if (r[0] < 10f) f2 = f.copy(lat = prev.lat, lon = prev.lon)
                     }
                     vehicleMap = vehicleMap + (keyOf(entry) to f2)
+                    IgnitionWatcher.check(context, entry.deviceId, entry.label.ifBlank { entry.deviceId }, f2.vehicleIgnition)
                     // Araba konumu hep ortalı: her güncellemede seçili araca ortala (rota görünümünde değilse)
                     if (historyId == null && selected != null && keyOf(entry) == keyOf(selected)) {
                         val fp = focusPoint
@@ -699,6 +703,10 @@ fun VehicleApp() {
             }
             delay(3_000)
         }
+    }
+
+    LaunchedEffect(isLoggedIn) {
+        if (isLoggedIn) VehicleWatchService.start(context)
     }
 
     LaunchedEffect(Unit) {

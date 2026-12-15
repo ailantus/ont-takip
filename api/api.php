@@ -1118,6 +1118,7 @@ try {
         $effMoving = ((int)($link['last_moving'] ?? 0)) === 1;
         $stTxt = (string)$link['last_status'];
         if (strpos($stTxt, 'Kapalı') !== false || stripos($stTxt, 'ACC Off') !== false) { $effMoving = false; $effSpeed = 0.0; }
+        $ignOut = (strpos($stTxt, 'Açık') !== false || stripos($stTxt, 'ACC On') !== false);
         out([
             'ok' => true, 'linked' => true, 'deviceId' => $link['device_id'],
             'name' => $dispName,
@@ -1128,6 +1129,7 @@ try {
             'totalKm' => ((float)($link['last_total_m'] ?? 0)) / 1000.0,
             'course' => (int)($link['last_course'] ?? 0),
             'moving' => $effMoving,
+            'ignition' => $ignOut,
             'parkMs' => (int)($link['last_park_ms'] ?? 0),
             'alarm' => (string)($link['last_alarm'] ?? ''),
             'gpsts' => (int)$link['last_gps_ts'],
