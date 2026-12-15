@@ -471,7 +471,7 @@ fun Double.roundInt(): Int = kotlin.math.round(this).toInt()
 
 // ---------- Gmail ile paylaşım metinleri ----------
 
-fun fmtCoord(v: Double): String = String.format(Locale.US, "%.6f", v)
+fun fmtCoord(v: Double): String = String.format(Locale.US, "%.7f", v)
 
 fun googleMapsLink(lat: Double, lon: Double): String =
     "https://www.google.com/maps/search/?api=1&query=${fmtCoord(lat)},${fmtCoord(lon)}"

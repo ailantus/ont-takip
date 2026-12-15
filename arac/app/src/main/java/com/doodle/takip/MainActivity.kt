@@ -686,7 +686,7 @@ fun VehicleApp() {
                     }
                 }
             }
-            delay(8_000)
+            delay(3_000)
         }
     }
 
@@ -750,7 +750,7 @@ fun VehicleApp() {
             val v = selectedFriend
             if (v != null) {
                 StatusChip(
-                    if (v.vehicleMoving && v.vehicleSpeedKmh > 0) "🟢 " + v.vehicleSpeedKmh.toInt().toString() + " km/sa" else if (v.vehicleMoving) "🟢 Hareket" else "⚪ Parkta",
+                    if (v.vehicleMoving && v.vehicleSpeedKmh > 0) "🟢 " + String.format(java.util.Locale("tr", "TR"), "%.1f", v.vehicleSpeedKmh) + " km/sa" else if (v.vehicleMoving) "🟢 Hareket" else "⚪ Parkta",
                     if (v.vehicleMoving) Ui.Green else Color.White, Ui.Ink
                 )
             }
@@ -780,7 +780,7 @@ fun VehicleApp() {
                             .padding(horizontal = 12.dp, vertical = 7.dp)
                     ) {
                         val vf = vehicleMap[keyOf(e)]
-                        val speedTxt = if (vf != null && vf.vehicleMoving && vf.vehicleSpeedKmh > 0) " • " + vf.vehicleSpeedKmh.toInt().toString() + " km/sa" else ""
+                        val speedTxt = if (vf != null && vf.vehicleMoving && vf.vehicleSpeedKmh > 0) " • " + String.format(java.util.Locale("tr", "TR"), "%.1f", vf.vehicleSpeedKmh) + " km/sa" else ""
                         Text("🚗 " + e.label.ifBlank { e.deviceId } + speedTxt, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ui.Ink, maxLines = 1)
                     }
                 }
@@ -873,7 +873,7 @@ fun VehicleApp() {
                 } ?: ""
                 val info = buildString {
                     if (v.vehicleStatus.isNotBlank()) append(v.vehicleStatus)
-                    if (v.vehicleMoving && v.vehicleSpeedKmh > 0) append(if (isNotEmpty()) " • " else "").append("${v.vehicleSpeedKmh.toInt()} km/sa")
+                    if (v.vehicleMoving && v.vehicleSpeedKmh > 0) append(if (isNotEmpty()) " • " else "").append("${String.format(java.util.Locale("tr", "TR"), "%.1f", v.vehicleSpeedKmh)} km/sa")
                     if (v.vehicleTotalKm > 0) append(if (isNotEmpty()) " • " else "").append("Toplam ${formatDistance(v.vehicleTotalKm * 1000)}")
                     append(if (isNotEmpty()) " • " else "").append(lastSeenText(v.receivedMs))
                     if (distText.isNotEmpty()) append(" • $distText uzakta")

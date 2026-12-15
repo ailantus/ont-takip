@@ -198,7 +198,7 @@ function renderChips(){
     const b=document.createElement("button");
     b.className="chip"+(v.deviceId===selectedDeviceId?" sel":"");
     const spdKmh = latestPos && latestPos.moving ? (latestPos.speed>300 ? latestPos.speed/1000 : latestPos.speed) : 0;
-    const spd = (v.deviceId===selectedDeviceId && spdKmh>0) ? " • "+Math.round(spdKmh)+" km/sa" : "";
+    const spd = (v.deviceId===selectedDeviceId && spdKmh>0) ? " • "+Number(spdKmh).toFixed(1).replace(".",",")+" km/sa" : "";
     b.textContent="🚗 "+plateOf(v)+spd;
     b.onclick=()=>{ selectedDeviceId=v.deviceId; renderChips(); refreshLatest(); calCursor=new Date(); calCursor.setDate(1); calCursor.setHours(0,0,0,0); loadCalMonth(); applyVehicleFuelUI(); fetchFuelUsage(); };
     box.appendChild(b);
@@ -216,9 +216,9 @@ async function refreshLatest(){
     const dist=myLoc? " • "+fmtDist(hav(myLoc.lat,myLoc.lon,d.lat,d.lon))+" uzakta":"";
     $("vehicleInfo").innerHTML=
       `<b>🚗 ${escapeHtml(d.name||selectedDeviceId)}</b><br>`+
-      `${d.status? `<b>${escapeHtml(d.status)}</b> • `:""}${kmh? Math.round(kmh)+" km/sa • ":""}${agoText(d.gpsts||d.ts)}${dist}<br>`+
+      `${d.status? `<b>${escapeHtml(d.status)}</b> • `:""}${kmh? Number(kmh).toFixed(1).replace(".",",")+" km/sa • ":""}${agoText(d.gpsts||d.ts)}${dist}<br>`+
       `${d.totalKm? "Toplam: "+fmtDist(d.totalKm*1000)+"<br>":""}`+
-      `${Number(d.lat).toFixed(6)}, ${Number(d.lon).toFixed(6)}`;
+      `${Number(d.lat).toFixed(7)}, ${Number(d.lon).toFixed(7)}`;
     const dir=$("dirBtn");
     if(d.lat&&d.lon){ dir.style.display=""; dir.href=`https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lon}`; }
     if(d.lat&&d.lon){
@@ -545,7 +545,7 @@ if(getToken()){
     loadStatus();
   }).catch(()=>{ loadStatus(); });
 }
-setInterval(()=>{ if(document.visibilityState==="visible"&&selectedDeviceId) refreshLatest(); },20000);
+setInterval(()=>{ if(document.visibilityState==="visible"&&selectedDeviceId) refreshLatest(); },3000);
 </script>
 </body>
 </html>

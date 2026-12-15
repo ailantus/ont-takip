@@ -188,6 +188,11 @@ function initSchema($pdo) {
     foreach (["last_total_m REAL NOT NULL DEFAULT 0", "last_course INT NOT NULL DEFAULT 0", "last_moving INT NOT NULL DEFAULT 0", "last_park_ms BIGINT NOT NULL DEFAULT 0", "last_alarm VARCHAR(120) NOT NULL DEFAULT ''", "source VARCHAR(20) NOT NULL DEFAULT 'gps51'", "tr_url VARCHAR(255) NOT NULL DEFAULT ''", "tr_user VARCHAR(191) NOT NULL DEFAULT ''", "tr_pass_enc TEXT", "tr_token TEXT", "tr_token_at BIGINT NOT NULL DEFAULT 0", "tr_device_num BIGINT NOT NULL DEFAULT 0", "vname VARCHAR(80) NOT NULL DEFAULT ''"] as $col) {
         try { $pdo->exec("ALTER TABLE gps51_links ADD COLUMN $col"); } catch (Exception $e) { /* zaten var */ }
     }
+    // Konum hassasiyeti: MySQL REAL (tek duyarlik) yerine DOUBLE (SQLite'da yoksayilir)
+    try { $pdo->exec("ALTER TABLE gps51_links MODIFY last_lat DOUBLE NOT NULL DEFAULT 0"); } catch (Exception $e) { /* sqlite */ }
+    try { $pdo->exec("ALTER TABLE gps51_links MODIFY last_lon DOUBLE NOT NULL DEFAULT 0"); } catch (Exception $e) { /* sqlite */ }
+    try { $pdo->exec("ALTER TABLE vehicle_points MODIFY lat DOUBLE NOT NULL DEFAULT 0"); } catch (Exception $e) { /* sqlite */ }
+    try { $pdo->exec("ALTER TABLE vehicle_points MODIFY lon DOUBLE NOT NULL DEFAULT 0"); } catch (Exception $e) { /* sqlite */ }
     // Çok araç: PK (code, device_id) olsun
     if ($driver === 'mysql') {
         try {
@@ -1000,7 +1005,7 @@ try {
         $link = $st->fetch();
         if (!$link) out(['ok' => true, 'linked' => false]);
         $now = time() * 1000;
-        $cacheMs = (($link['source'] ?? 'gps51') === 'traccar') ? 8000 : 25000;
+        $cacheMs = (($link['source'] ?? 'gps51') === 'traccar') ? 3000 : 25000;
         $freshCache = ((int)$link['last_fetch'] > $now - $cacheMs) && ((float)$link['last_lat'] != 0.0 || (float)$link['last_lon'] != 0.0);
         if (!$freshCache) {
             $token = (string)$link['token'];
