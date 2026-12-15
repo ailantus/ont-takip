@@ -887,10 +887,40 @@ fun VehicleApp() {
     }
 
     fun focusVehicle() {
-        val v = selectedFriend ?: return
         historyPoints = emptyList(); historyId = null
-        focusPoint = TrackPoint(v.lat, v.lon, v.tsMs, v.accuracyM)
-        focusTick++
+        val v = selectedFriend
+        if (v != null) {
+            focusPoint = TrackPoint(v.lat, v.lon, v.tsMs, v.accuracyM)
+            focusTick++
+        } else {
+            // Henüz konum gelmediyse kayıtlı son konuma ortala
+            try {
+                val lp = context.getSharedPreferences("ont_lastpos", Context.MODE_PRIVATE)
+                val devId = (selectedKey.substringAfter("|", "").takeIf { it.isNotEmpty() })
+                    ?: vehicles.firstOrNull()?.deviceId
+                var stored = devId?.let { lp.getString(it, null) }
+                if (stored == null) stored = lp.all.values.filterIsInstance<String>().firstOrNull()
+                val parts = stored?.split(",")
+                val la = parts?.getOrNull(0)?.toDoubleOrNull()
+                val lo = parts?.getOrNull(1)?.toDoubleOrNull()
+                if (la != null && lo != null) {
+                    focusPoint = TrackPoint(la, lo, 0L)
+                    focusTick++
+                }
+            } catch (_: Exception) {}
+        }
+        // Şimdi taze konumu çekip ona ortala
+        val entry = selected ?: vehicles.firstOrNull()
+        if (entry != null) {
+            scope.launch {
+                val fresh = fetchVehicle(entry)
+                if (fresh != null) {
+                    vehicleMap = vehicleMap + (keyOf(entry) to fresh)
+                    focusPoint = TrackPoint(fresh.lat, fresh.lon, fresh.tsMs, fresh.accuracyM)
+                    focusTick++
+                }
+            }
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {

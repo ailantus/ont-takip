@@ -303,7 +303,7 @@ async function refreshLatest(){
         animateMarkerTo(marker,[dispLat,dispLon]);
         marker.setIcon(carIcon(d.course));
       }
-      marker.bindPopup(`<b>${escapeHtml(d.name||"")}</b><br>${agoText(d.gpsts||d.ts)}`);
+      marker.bindPopup(`<b>${escapeHtml(d.name||"")}</b><br>${agoText(d.gpsts||d.ts)}<br>${Number(d.lat).toFixed(7)}, ${Number(d.lon).toFixed(7)}`);
     }
     $("appErr").textContent="";
   }catch(e){ $("appErr").textContent=String(e.message||e); }
@@ -677,7 +677,11 @@ $("logoutBtn").addEventListener("click",()=>{
   $("statusLine").textContent="Çıkış yapıldı. Takip için giriş yapın…";
   $("vehicleInfo").textContent="Araç seçin…";
 });
-$("gotoBtn").addEventListener("click",()=>{ if(latestPos&&latestPos.lat&&map) map.setView([latestPos.lat,latestPos.lon],Math.max(map.getZoom(),17)); });
+$("gotoBtn").addEventListener("click",()=>{
+  refreshLatest();
+  if(latestPos&&latestPos.lat&&map){ map.setView([latestPos.lat,latestPos.lon],Math.max(map.getZoom(),17)); return; }
+  try{ const lp=JSON.parse(localStorage.getItem("ont_track_lastpos")||"null"); if(lp&&lp.lat&&lp.lon&&map){ map.setView([lp.lat,lp.lon],17); } }catch(e){}
+});
 $("renameBtn").addEventListener("click",async()=>{
   const code=getCode(), name=$("plateInput").value.trim();
   if(!code||!selectedDeviceId||!name){ $("appErr").textContent="Önce araç seçin ve plaka yazın"; return; }

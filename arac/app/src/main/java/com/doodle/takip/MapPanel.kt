@@ -323,6 +323,11 @@ fun DoodleMap(
                             icon = BitmapDrawable(mv.resources, pinBitmap(mv.context, friendColorForId(f.id), initial))
                             setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                             mv.overlayManager.add(this)
+                            setOnMarkerClickListener { mm, _ ->
+                                mm.showInfoWindow()
+                                mv.controller.animateTo(mm.position)
+                                true
+                            }
                         }
                         r.friendMarkers[f.id] = m
                     }
@@ -370,6 +375,11 @@ fun DoodleMap(
                         m.icon = BitmapDrawable(mv.resources, pinBitmap(mv.context, friendColorForId(f.id), initial))
                         m.title = desiredTitle
                     }
+                    m.snippet = listOfNotNull(
+                        f.vehicleStatus.ifBlank { null },
+                        if (f.vehicleMoving && f.vehicleSpeedKmh >= 1.0) String.format(java.util.Locale("tr", "TR"), "%.1f", f.vehicleSpeedKmh) + " km/sa" else null,
+                        fmtCoord(f.lat) + ", " + fmtCoord(f.lon)
+                    ).joinToString(" • ")
                     m.setVisible(true)
                 }
                 val staleIds = r.friendMarkers.keys.filter { it !in seenIds }
