@@ -12,8 +12,8 @@ android {
         applicationId = "com.ont.arac"
         minSdk = 26
         targetSdk = 35
-        versionCode = 26
-        versionName = "1.25"
+        versionCode = 27
+        versionName = "1.26"
     }
 
     buildTypes {

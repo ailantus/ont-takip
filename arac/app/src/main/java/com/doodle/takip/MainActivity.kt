@@ -706,7 +706,12 @@ fun VehicleApp() {
     }
 
     LaunchedEffect(isLoggedIn) {
-        if (isLoggedIn) VehicleWatchService.start(context)
+        if (isLoggedIn) {
+            VehicleWatchService.start(context)
+            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+            }
+        }
     }
 
     LaunchedEffect(Unit) {

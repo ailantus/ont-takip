@@ -1,3 +1,3 @@
-26
-1.25
-ONT ARAÇ 1.25 — Kontak açılınca/kapanınca uygulama bildirimi (SMS yerine)
+27
+1.26
+ONT ARAÇ 1.26 — Kontak bildirimi icin izin isteme eklendi
