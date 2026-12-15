@@ -1167,7 +1167,7 @@ try {
             'moving' => $effMoving,
             'ignition' => $ignOut,
             'staleSec' => $staleSec,
-            'stale' => $staleSec > 120,
+            'stale' => $staleSec > 420,
             'parkMs' => (int)($link['last_park_ms'] ?? 0),
             'alarm' => (string)($link['last_alarm'] ?? ''),
             'gpsts' => (int)$link['last_gps_ts'],
