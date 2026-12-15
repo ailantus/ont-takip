@@ -1,3 +1,3 @@
-22
-1.21
-ONT ARAÇ 1.21 — Hız bilgisi daha hassas ve anlık (3 sn)
+23
+1.22
+ONT ARAÇ 1.22 — Konumda takılma yok: yumuşak ortalama + GPS titreşim filtresi

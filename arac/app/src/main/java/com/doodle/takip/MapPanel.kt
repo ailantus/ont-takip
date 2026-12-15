@@ -343,14 +343,21 @@ fun DoodleMap(
                 if (mv.zoomLevel < 17.0) mv.controller.setZoom(17.5)
             }
 
-            // Arkadaşa odaklanma isteği: tam konumu ortala + zoom (animasyon ezilmesi yok)
+            // Arkadaşa odaklanma: yumuşak kaydırma; 25 m ölü bölgede takılmayı önle, zoom'u her seferinde sıfırlama
             if (focusPending) {
                 viewHolder.lastFocusTick = focusTick
                 viewHolder.centeredOnce = true
                 focusPoint?.let {
-                    mv.controller.stopAnimation(true)
-                    mv.controller.setCenter(GeoPoint(it.lat, it.lon))
-                    mv.controller.setZoom(focusZoom)
+                    val target = GeoPoint(it.lat, it.lon)
+                    val center = mv.mapCenter
+                    val res = FloatArray(1)
+                    android.location.Location.distanceBetween(center.latitude, center.longitude, target.latitude, target.longitude, res)
+                    if (res[0] > 25f) {
+                        mv.controller.animateTo(target)
+                    }
+                    if (kotlin.math.abs(mv.zoomLevel - focusZoom) > 0.3) {
+                        mv.controller.setZoom(focusZoom)
+                    }
                 }
             }
 

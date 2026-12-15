@@ -678,11 +678,22 @@ fun VehicleApp() {
             for (entry in snapshotList) {
                 val f = fetchVehicle(entry)
                 if (f != null) {
-                    vehicleMap = vehicleMap + (keyOf(entry) to f)
+                    // Park halindeyken GPS titreşimini (10 m altı) yoksay: pin takılmasın
+                    val prev = vehicleMap[keyOf(entry)]
+                    var f2 = f
+                    if (prev != null && !f.vehicleMoving) {
+                        val r = FloatArray(1)
+                        Location.distanceBetween(prev.lat, prev.lon, f.lat, f.lon, r)
+                        if (r[0] < 10f) f2 = f.copy(lat = prev.lat, lon = prev.lon)
+                    }
+                    vehicleMap = vehicleMap + (keyOf(entry) to f2)
                     // Araba konumu hep ortalı: her güncellemede seçili araca ortala (rota görünümünde değilse)
                     if (historyId == null && selected != null && keyOf(entry) == keyOf(selected)) {
-                        focusPoint = TrackPoint(f.lat, f.lon, f.tsMs, f.accuracyM)
-                        focusTick++
+                        val fp = focusPoint
+                        if (fp == null || kotlin.math.abs(fp.lat - f2.lat) > 0.00001 || kotlin.math.abs(fp.lon - f2.lon) > 0.00001) {
+                            focusPoint = TrackPoint(f2.lat, f2.lon, f2.tsMs, f2.accuracyM)
+                            focusTick++
+                        }
                     }
                 }
             }
