@@ -1102,6 +1102,17 @@ try {
             if ($rec && isset($rec['callat']) && isset($rec['callon'])) {
                 $gpsts = (int)($rec['updatetime'] ?? $rec['gtime'] ?? $rec['time'] ?? $rec['timestamp'] ?? 0);
                 if ($gpsts > 0 && $gpsts < 10000000000) $gpsts = $gpsts * 1000;
+                // Dururken sabitleme: hız <5 km/sa ise 50 m içindeki titreşim kayıtlı konuma çekilir
+                $recSpeedRaw = (float)($rec['speed'] ?? 0);
+                $isTrSrc = (($link['source'] ?? 'gps51') === 'traccar');
+                $recKmh = $isTrSrc ? $recSpeedRaw / 1000.0 : ($recSpeedRaw > 300 ? $recSpeedRaw / 1000.0 : $recSpeedRaw);
+                if ($recKmh < 5.0) {
+                    $rec['moving'] = 0;
+                    if (!empty($link['last_lat']) && !empty($link['last_lon']) && havM((float)$link['last_lat'], (float)$link['last_lon'], (float)$rec['callat'], (float)$rec['callon']) < 50.0) {
+                        $rec['callat'] = (float)$link['last_lat'];
+                        $rec['callon'] = (float)$link['last_lon'];
+                    }
+                }
                 $alarmTxt = trim((string)($rec['stralarmen'] ?? ''));
                 if ($alarmTxt === '' && (((int)($rec['alarm'] ?? 0)) !== 0)) $alarmTxt = 'Alarm';
                 $pdo->prepare('UPDATE gps51_links SET token = ?, serverid = ?, token_at = ?, last_lat = ?, last_lon = ?, last_gps_ts = ?, last_speed = ?, last_status = ?, last_total_m = ?, last_course = ?, last_moving = ?, last_park_ms = ?, last_alarm = ?, last_fetch = ?, updated_at = ? WHERE code = ?')

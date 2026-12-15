@@ -266,8 +266,9 @@ async function refreshLatest(){
   try{
     const d=await api("vehicle_get",{code,deviceid:selectedDeviceId});
     if(!d.linked){ $("vehicleInfo").textContent="Araç bağlı değil"; return; }
-    if(latestPos && !d.moving && d.lat && latestPos.lat){
-      if(hav(latestPos.lat,latestPos.lon,d.lat,d.lon) < 30){ d.lat=latestPos.lat; d.lon=latestPos.lon; }
+    const spdNow0=d.speed>300?d.speed/1000:d.speed;
+    if(latestPos && d.lat && latestPos.lat && !(d.moving && spdNow0>=5)){
+      if(hav(latestPos.lat,latestPos.lon,d.lat,d.lon) < 50){ d.lat=latestPos.lat; d.lon=latestPos.lon; }
     }
     let dispLat=d.lat, dispLon=d.lon;
     const spdNow=d.speed>300?d.speed/1000:d.speed;

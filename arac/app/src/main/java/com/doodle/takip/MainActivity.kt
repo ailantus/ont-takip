@@ -265,6 +265,7 @@ fun VehicleApp() {
     var vehicleMap by remember { mutableStateOf<Map<String, Friend>>(emptyMap()) }
     var phoneLoc by remember { mutableStateOf<TrackPoint?>(null) }
     val stablePending = remember { mutableMapOf<String, Int>() }
+    val stableTs = remember { mutableMapOf<String, Long>() }
     val acceptedPos = remember { mutableMapOf<String, Pair<Double, Double>>() }
     val lastRaw = remember { mutableMapOf<String, Triple<Double, Double, Long>>() }
     var nowTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -773,32 +774,34 @@ fun VehicleApp() {
                     f = fetchVehicle(entry)
                 }
                 if (f != null) {
-                    // Park halinde konum kilidi: karşılaştırma her zaman son kabul edilen GERÇEK konuma göre.
-                    // (Tahmini konum vehicleMap'te tutulduğu için prev oradan alınmaz; alınırsa pin salınır.)
+                    // Park halinde konum kilidi: hız <5 km/sa ise duruyor sayılır; karşılaştırma son kabul edilen GERÇEK konuma göre.
+                    // 50 m altı titreşim yoksayılır; gerçek yer değişimi peş peşe 3 FARKLI paketle doğrulanırsa kabul edilir.
                     val accKey = keyOf(entry)
                     val accPrev = acceptedPos[accKey]
                     var f2 = f
                     val effMoving = f.vehicleMoving && f.vehicleSpeedKmh >= 1.0
+                    val stationary = !f.vehicleMoving || f.vehicleSpeedKmh < 5.0
                     val fastMoving = f.vehicleMoving && f.vehicleSpeedKmh >= 5.0
                     if (accPrev != null) {
                         val r = FloatArray(1)
                         Location.distanceBetween(accPrev.first, accPrev.second, f.lat, f.lon, r)
-                        if (!effMoving) {
-                            if (r[0] < 30f) {
+                        if (stationary) {
+                            if (r[0] < 50f) {
                                 f2 = f.copy(lat = accPrev.first, lon = accPrev.second)
-                                stablePending.remove(accKey)
+                                stablePending.remove(accKey); stableTs.remove(accKey)
                             } else {
-                                val cnt = (stablePending[accKey] ?: 0) + 1
+                                val cnt = if (stableTs[accKey] == f.tsMs) (stablePending[accKey] ?: 0) else (stablePending[accKey] ?: 0) + 1
+                                stableTs[accKey] = f.tsMs
                                 stablePending[accKey] = cnt
                                 if (cnt < 3) {
                                     f2 = f.copy(lat = accPrev.first, lon = accPrev.second)
                                 } else {
-                                    stablePending.remove(accKey)
+                                    stablePending.remove(accKey); stableTs.remove(accKey)
                                     acceptedPos[accKey] = Pair(f.lat, f.lon)
                                 }
                             }
                         } else {
-                            stablePending.remove(accKey)
+                            stablePending.remove(accKey); stableTs.remove(accKey)
                             if (r[0] < 5f) {
                                 f2 = f.copy(lat = accPrev.first, lon = accPrev.second)
                             } else {
