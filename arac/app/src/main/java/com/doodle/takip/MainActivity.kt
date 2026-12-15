@@ -256,6 +256,7 @@ fun VehicleApp() {
     var calYear by remember { mutableIntStateOf(java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)) }
     var calMonth by remember { mutableIntStateOf(java.util.Calendar.getInstance().get(java.util.Calendar.MONTH)) }
     var calDayKm by remember { mutableStateOf<Map<String, Float>>(emptyMap()) }
+    var calDayAvg by remember { mutableStateOf<Map<String, Float>>(emptyMap()) }
     var dayPopKey by remember { mutableStateOf<String?>(null) }
     var dayPopText by remember { mutableStateOf("") }
     var dayPopPts by remember { mutableStateOf<List<TrackPoint>>(emptyList()) }
@@ -430,6 +431,7 @@ fun VehicleApp() {
         val price = fp.optDouble(ft, 0.0)
         if (price <= 0) return
         val snapshot = calDayKm.toMap()
+        val avgSnapshot = calDayAvg.toMap()
         if (snapshot.isEmpty()) return
         scope.launch {
             try {
@@ -440,7 +442,7 @@ fun VehicleApp() {
                     AccountSync.dbPostAuth("fuel_usage_save", JSONObject().apply {
                         put("code", entry.code); put("deviceid", entry.deviceId); put("day", day)
                         put("km", km); put("liters", liters); put("price", price); put("cost", liters * price)
-                        put("fueltype", ft); put("l100", l100.toDouble())
+                        put("fueltype", ft); put("l100", l100.toDouble()); put("avgSpeed", (avgSnapshot[day] ?: 0f).toDouble())
                     })
                 }
                 fetchFuelUsage(entry)
@@ -469,6 +471,8 @@ fun VehicleApp() {
             pts.sortBy { it.timeMs }
             val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
             val map = mutableMapOf<String, Float>()
+            val moveDist = mutableMapOf<String, Double>()
+            val moveTime = mutableMapOf<String, Long>()
             for (i in pts.indices) {
                 val k = fmt.format(java.util.Date(pts[i].timeMs))
                 if (!map.containsKey(k)) map[k] = 0f
@@ -478,10 +482,23 @@ fun VehicleApp() {
                         val r = FloatArray(1)
                         Location.distanceBetween(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon, r)
                         map[k] = map[k]!! + r[0]
+                        val dtMs = pts[i].timeMs - pts[i - 1].timeMs
+                        if (dtMs > 0) {
+                            val segKmh = (r[0].toDouble() / (dtMs / 1000.0)) * 3.6
+                            if (segKmh >= 3.0) {
+                                moveDist[k] = (moveDist[k] ?: 0.0) + r[0].toDouble()
+                                moveTime[k] = (moveTime[k] ?: 0L) + dtMs
+                            }
+                        }
                     }
                 }
             }
-            if (entry.deviceId == selected?.deviceId) calDayKm = map
+            val avgMap = mutableMapOf<String, Float>()
+            for ((dayK, distM) in moveDist) {
+                val tMs = moveTime[dayK] ?: 0L
+                if (tMs > 0) avgMap[dayK] = ((distM / 1000.0) / (tMs / 3600000.0)).toFloat()
+            }
+            if (entry.deviceId == selected?.deviceId) { calDayKm = map; calDayAvg = avgMap }
             syncFuelUsage(entry)
         } catch (_: Exception) {}
     }
@@ -511,13 +528,20 @@ fun VehicleApp() {
                     historyPoints = emptyList(); historyId = null
                 } else {
                     var dist = 0.0
+                    var moveDistD = 0.0; var moveTimeD = 0L
                     for (i in 1 until pts.size) {
                         val r = FloatArray(1)
                         Location.distanceBetween(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon, r)
                         dist += r[0].toDouble()
+                        val dtD = pts[i].timeMs - pts[i - 1].timeMs
+                        if (dtD > 0) {
+                            val segKmhD = (r[0].toDouble() / (dtD / 1000.0)) * 3.6
+                            if (segKmhD >= 3.0) { moveDistD += r[0].toDouble(); moveTimeD += dtD }
+                        }
                     }
+                    val avgKmh = if (moveTimeD > 0) (moveDistD / 1000.0) / (moveTimeD / 3600000.0) else 0.0
                     val timeFmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale("tr", "TR"))
-                    dayPopText = "🚗 ${entry.label.ifBlank { entry.deviceId }}\n📍 ${pts.size} nokta • 🛣 ${formatDistance(dist)}\n🕐 ${timeFmt.format(java.util.Date(pts[0].timeMs))} – ${timeFmt.format(java.util.Date(pts[pts.size - 1].timeMs))}"
+                    dayPopText = "🚗 ${entry.label.ifBlank { entry.deviceId }}\n📍 ${pts.size} nokta • 🛣 ${formatDistance(dist)}\n🕐 ${timeFmt.format(java.util.Date(pts[0].timeMs))} – ${timeFmt.format(java.util.Date(pts[pts.size - 1].timeMs))}" + if (avgKmh > 0) "\nOrtalama hız: " + String.format(java.util.Locale("tr", "TR"), "%.1f", avgKmh) + " km/sa" else ""
                     dayPopPts = pts
                     historyPoints = pts
                     historyId = "vh-${System.currentTimeMillis()}"
@@ -557,7 +581,7 @@ fun VehicleApp() {
         fenceLonSel = selected?.fenceLon ?: 0.0
         val nowC = java.util.Calendar.getInstance()
         calYear = nowC.get(java.util.Calendar.YEAR); calMonth = nowC.get(java.util.Calendar.MONTH)
-        calDayKm = emptyMap()
+        calDayKm = emptyMap(); calDayAvg = emptyMap()
         fuelUsage = emptyList()
         selected?.let { if (isLoggedIn) loadCalMonth(it); if (isLoggedIn) fetchFuelUsage(it) }
     }
@@ -951,7 +975,7 @@ fun VehicleApp() {
                             val c = java.util.Calendar.getInstance(); c.set(calYear, calMonth, 1)
                             c.add(java.util.Calendar.MONTH, -1)
                             calYear = c.get(java.util.Calendar.YEAR); calMonth = c.get(java.util.Calendar.MONTH)
-                            calDayKm = emptyMap()
+                            calDayKm = emptyMap(); calDayAvg = emptyMap()
                             scope.launch { loadCalMonth(entry) }
                         }
                         val monthTitle = java.text.SimpleDateFormat("MMMM yyyy", java.util.Locale("tr", "TR")).format(java.util.Calendar.getInstance().apply { set(calYear, calMonth, 1) }.time)
@@ -962,7 +986,7 @@ fun VehicleApp() {
                             val c = java.util.Calendar.getInstance(); c.set(calYear, calMonth, 1)
                             c.add(java.util.Calendar.MONTH, 1)
                             calYear = c.get(java.util.Calendar.YEAR); calMonth = c.get(java.util.Calendar.MONTH)
-                            calDayKm = emptyMap()
+                            calDayKm = emptyMap(); calDayAvg = emptyMap()
                             scope.launch { loadCalMonth(entry) }
                         }
                     }
@@ -1089,14 +1113,16 @@ fun VehicleApp() {
                                 val tr = java.util.Locale("tr", "TR")
                                 val priceStr = String.format(tr, "%.2f", price)
                                 var infoStr = "⛽ $typeName $priceStr ₺/L • 100 km ≈ ₺" + String.format(tr, "%.0f", cost100)
-                                fun usageLine(label: String, km: Float, liters: Double, cost: Double): String? {
+                                fun usageLine(label: String, km: Float, liters: Double, cost: Double, avgKmh: Double = 0.0): String? {
                                     if (km <= 0f) return null
-                                    return "\n$label " + String.format(tr, "%.1f", km) + " km • " + String.format(tr, "%.1f", liters) + " L ≈ ₺" + String.format(tr, "%.0f", cost)
+                                    var line = "\n$label " + String.format(tr, "%.1f", km) + " km • " + String.format(tr, "%.1f", liters) + " L ≈ ₺" + String.format(tr, "%.0f", cost)
+                                    if (avgKmh > 0) line += " • ort. " + String.format(tr, "%.1f", avgKmh) + " km/sa"
+                                    return line
                                 }
                                 if (fuelUsage.isNotEmpty()) {
-                                    var tKm = 0f; var tL = 0.0; var tC = 0.0
-                                    var wKm = 0f; var wL = 0.0; var wC = 0.0
-                                    var mKm = 0f; var mL = 0.0; var mC = 0.0
+                                    var tKm = 0f; var tL = 0.0; var tC = 0.0; var tH = 0.0
+                                    var wKm = 0f; var wL = 0.0; var wC = 0.0; var wH = 0.0
+                                    var mKm = 0f; var mL = 0.0; var mC = 0.0; var mH = 0.0
                                     val cutoffKey = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() - 6L * 86400000L))
                                     val monthPrefix = todayKey2.take(7)
                                     for (row in fuelUsage) {
@@ -1107,10 +1133,17 @@ fun VehicleApp() {
                                         if (day == todayKey2) { tKm += km; tL += liters; tC += cost }
                                         if (day >= cutoffKey) { wKm += km; wL += liters; wC += cost }
                                         if (day.startsWith(monthPrefix)) { mKm += km; mL += liters; mC += cost }
+                                        val avgR = row.optDouble("avgSpeed", 0.0)
+                                        if (avgR > 0) {
+                                            val hrs = km / avgR
+                                            if (day == todayKey2) tH += hrs
+                                            if (day >= cutoffKey) wH += hrs
+                                            if (day.startsWith(monthPrefix)) mH += hrs
+                                        }
                                     }
-                                    usageLine("Bugün", tKm, tL, tC)?.let { infoStr += it }
-                                    usageLine("Son 7 gün", wKm, wL, wC)?.let { infoStr += it }
-                                    usageLine("Bu ay", mKm, mL, mC)?.let { infoStr += it }
+                                    usageLine("Bugün", tKm, tL, tC, if (tH > 0) tKm / tH else 0.0)?.let { infoStr += it }
+                                    usageLine("Son 7 gün", wKm, wL, wC, if (wH > 0) wKm / wH else 0.0)?.let { infoStr += it }
+                                    usageLine("Bu ay", mKm, mL, mC, if (mH > 0) mKm / mH else 0.0)?.let { infoStr += it }
                                 } else {
                                     val todayKm = (calDayKm[todayKey2] ?: 0f) / 1000f
                                     val monthKm = calDayKm.values.sum() / 1000f
@@ -1119,9 +1152,18 @@ fun VehicleApp() {
                                     for ((day, meters) in calDayKm) {
                                         if (day >= cutoffKey2) weekKm += meters / 1000f
                                     }
-                                    usageLine("Bugün", todayKm, (todayKm * l100v / 100f).toDouble(), (todayKm * l100v / 100f * price).toDouble())?.let { infoStr += it }
-                                    usageLine("Son 7 gün", weekKm, (weekKm * l100v / 100f).toDouble(), (weekKm * l100v / 100f * price).toDouble())?.let { infoStr += it }
-                                    if (monthKm > todayKm) usageLine("Bu ay", monthKm, (monthKm * l100v / 100f).toDouble(), (monthKm * l100v / 100f * price).toDouble())?.let { infoStr += it }
+                                    fun wAvgFor(days: Collection<String>): Double {
+                                        var totKm = 0.0; var totH = 0.0
+                                        for (dayK in days) {
+                                            val avgD = (calDayAvg[dayK] ?: 0f).toDouble()
+                                            val kmD = (calDayKm[dayK] ?: 0f) / 1000.0
+                                            if (avgD > 0 && kmD > 0) { totKm += kmD; totH += kmD / avgD }
+                                        }
+                                        return if (totH > 0) totKm / totH else 0.0
+                                    }
+                                    usageLine("Bugün", todayKm, (todayKm * l100v / 100f).toDouble(), (todayKm * l100v / 100f * price).toDouble(), (calDayAvg[todayKey2] ?: 0f).toDouble())?.let { infoStr += it }
+                                    usageLine("Son 7 gün", weekKm, (weekKm * l100v / 100f).toDouble(), (weekKm * l100v / 100f * price).toDouble(), wAvgFor(calDayKm.keys.filter { it >= cutoffKey2 }))?.let { infoStr += it }
+                                    if (monthKm > todayKm) usageLine("Bu ay", monthKm, (monthKm * l100v / 100f).toDouble(), (monthKm * l100v / 100f * price).toDouble(), wAvgFor(calDayKm.keys))?.let { infoStr += it }
                                 }
                                 Text(infoStr, fontSize = 12.sp, color = Color(0xFF6B6257))
                                 val fetchedAt = fp.optLong("fetchedAt", 0L)

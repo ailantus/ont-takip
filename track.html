@@ -316,6 +316,7 @@ function dayRange(offsetDays){
 let calCursor=new Date(); calCursor.setDate(1); calCursor.setHours(0,0,0,0);
 let calDataDays=new Set();
 let calDayKm={};
+let calDayAvg={};
 function calKey(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
 let fuelPrices=null, fuelUsage=[], fuelTypeSel="benzin";
 function selVehicle(){ return vehicles.find(v=>v.deviceId===selectedDeviceId)||null; }
@@ -337,7 +338,7 @@ async function syncFuelUsage(){
   try{
     for(const [day,meters] of entries){
       const km=meters/1000, liters=km*l100/100;
-      await api("fuel_usage_save",{code,deviceid:selectedDeviceId,day,km,liters,price,cost:liters*price,fueltype:ft,l100});
+      await api("fuel_usage_save",{code,deviceid:selectedDeviceId,day,km,liters,price,cost:liters*price,fueltype:ft,l100,avgSpeed:calDayAvg[day]||0});
     }
     await fetchFuelUsage();
   }catch(e){}
@@ -364,21 +365,25 @@ function renderFuelInfo(){
     const todayKey=calKey(new Date());
     const cutoff=calKey(new Date(Date.now()-6*86400000));
     const monthPrefix=todayKey.slice(0,7);
-    let t={km:0,l:0,c:0}, w={km:0,l:0,c:0}, m={km:0,l:0,c:0};
+    let t={km:0,l:0,c:0,h:0}, w={km:0,l:0,c:0,h:0}, m={km:0,l:0,c:0,h:0};
     if(fuelUsage.length){
       for(const r of fuelUsage){
-        if(r.day===todayKey){ t.km+=r.km; t.l+=r.liters; t.c+=r.cost; }
-        if(r.day>=cutoff){ w.km+=r.km; w.l+=r.liters; w.c+=r.cost; }
-        if(r.day.startsWith(monthPrefix)){ m.km+=r.km; m.l+=r.liters; m.c+=r.cost; }
+        const hrs=r.avgSpeed>0?r.km/r.avgSpeed:0;
+        if(r.day===todayKey){ t.km+=r.km; t.l+=r.liters; t.c+=r.cost; t.h+=hrs; }
+        if(r.day>=cutoff){ w.km+=r.km; w.l+=r.liters; w.c+=r.cost; w.h+=hrs; }
+        if(r.day.startsWith(monthPrefix)){ m.km+=r.km; m.l+=r.liters; m.c+=r.cost; m.h+=hrs; }
       }
     }else{
       const tKm=(calDayKm[todayKey]||0)/1000;
       let wKm=0; for(const [day,meters] of Object.entries(calDayKm)){ if(day>=cutoff) wKm+=meters/1000; }
       const mKm=Object.values(calDayKm).reduce((a,b)=>a+b,0)/1000;
-      const conv=(km)=>({km,l:km*l100/100,c:km*l100/100*price});
-      t=conv(tKm); w=conv(wKm); m=conv(mKm);
+      const conv=(km,avg)=>({km,l:km*l100/100,c:km*l100/100*price,h:avg>0?km/avg:0});
+      const wAvg=(days)=>{ let tk=0,th=0; for(const d of days){ const a=calDayAvg[d]||0, km2=(calDayKm[d]||0)/1000; if(a>0&&km2>0){ tk+=km2; th+=km2/a; } } return th>0?tk/th:0; };
+      t=conv(tKm,calDayAvg[todayKey]||0);
+      w=conv(wKm,wAvg(Object.keys(calDayKm).filter(d=>d>=cutoff)));
+      m=conv(mKm,wAvg(Object.keys(calDayKm)));
     }
-    const line=(label,x)=>x.km>0?`\n${label} ${nf1.format(x.km)} km • ${nf1.format(x.l)} L ≈ ₺${nf0.format(x.c)}`:"";
+    const line=(label,x)=>x.km>0?`\n${label} ${nf1.format(x.km)} km • ${nf1.format(x.l)} L ≈ ₺${nf0.format(x.c)}${x.h>0?" • ort. "+nf1.format(x.km/x.h)+" km/sa":""}`:"";
     out+=line("Bugün",t)+line("Son 7 gün",w)+line("Bu ay",m);
   }
   info.innerText=out;
@@ -469,15 +474,25 @@ async function loadCalMonth(){
     if(key!==selectedDeviceId+"|"+calCursor.getFullYear()+"-"+calCursor.getMonth()) return;
     const set=new Set();
     const pts=(d.points||[]).filter(pt=>pt&&pt[2]).sort((a,b)=>a[2]-b[2]);
-    const kmMap={};
+    const kmMap={}; const moveDist={}, moveTime={};
     for(let i=0;i<pts.length;i++){
       const k=calKey(new Date(pts[i][2])); set.add(k);
       if(i>0){
         const pk=calKey(new Date(pts[i-1][2]));
-        if(pk===k) kmMap[k]=(kmMap[k]||0)+hav(pts[i-1][0],pts[i-1][1],pts[i][0],pts[i][1]);
+        if(pk===k){
+          const segM=hav(pts[i-1][0],pts[i-1][1],pts[i][0],pts[i][1]);
+          kmMap[k]=(kmMap[k]||0)+segM;
+          const dtMs=pts[i][2]-pts[i-1][2];
+          if(dtMs>0){
+            const segKmh=(segM/(dtMs/1000))*3.6;
+            if(segKmh>=3){ moveDist[k]=(moveDist[k]||0)+segM; moveTime[k]=(moveTime[k]||0)+dtMs; }
+          }
+        }
       }
     }
-    calDataDays=set; calDayKm=kmMap; renderCal(); syncFuelUsage();
+    const avgMap={};
+    for(const [dayK,mts] of Object.entries(moveDist)){ const t=moveTime[dayK]||0; if(t>0) avgMap[dayK]=(mts/1000)/(t/3600000); }
+    calDataDays=set; calDayKm=kmMap; calDayAvg=avgMap; renderCal(); syncFuelUsage();
   }catch(e){/* noktalar yoksa takvim yine tıklanabilir kalır */}
 }
 function showDayPop(){ const p=$("dayPop"); p.style.display="flex"; }
@@ -504,10 +519,17 @@ async function openDayPopup(dayKey){
     line=L.polyline(latlngs,{color:"#FF6B6B",weight:5,opacity:0.9,dashArray:"8 10"}).addTo(map);
     $("routeBackBtn").style.display="";
     map.fitBounds(L.latLngBounds(latlngs),{padding:[30,30]});
-    let dist=0; for(let i=1;i<pts.length;i++) dist+=hav(pts[i-1][0],pts[i-1][1],pts[i][0],pts[i][1]);
+    let dist=0, moveDist=0, moveTime=0;
+    for(let i=1;i<pts.length;i++){
+      const segM=hav(pts[i-1][0],pts[i-1][1],pts[i][0],pts[i][1]);
+      dist+=segM;
+      const dtMs=pts[i][2]-pts[i-1][2];
+      if(dtMs>0 && (segM/(dtMs/1000))*3.6>=3){ moveDist+=segM; moveTime+=dtMs; }
+    }
+    const avgKmh=moveTime>0?(moveDist/1000)/(moveTime/3600000):0;
     const t0=new Date(pts[0][2]).toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit"});
     const t1=new Date(pts[pts.length-1][2]).toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit"});
-    $("dayPopBody").innerHTML=`🚗 <b>${escapeHtml(plateOf(vehicles.find(v=>v.deviceId===selectedDeviceId)||{deviceId:selectedDeviceId}))}</b><br>📍 ${pts.length} nokta • 🛣 ${fmtDist(dist)}<br>🕐 ${t0} – ${t1}`;
+    $("dayPopBody").innerHTML=`🚗 <b>${escapeHtml(plateOf(vehicles.find(v=>v.deviceId===selectedDeviceId)||{deviceId:selectedDeviceId}))}</b><br>📍 ${pts.length} nokta • 🛣 ${fmtDist(dist)}<br>🕐 ${t0} – ${t1}${avgKmh>0?`<br>Ortalama hız: ${avgKmh.toFixed(1).replace(".",",")} km/sa`:""}`;
   }catch(e){ $("dayPopBody").textContent=String(e.message||e); }
 }
 toggleSection("calHead","calBody","calGear");

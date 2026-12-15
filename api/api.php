@@ -177,6 +177,7 @@ function initSchema($pdo) {
         updated_at BIGINT NOT NULL DEFAULT 0,
         PRIMARY KEY (code, device_id, day)
     )");
+    try { $pdo->exec("ALTER TABLE fuel_usage ADD COLUMN avg_speed REAL NOT NULL DEFAULT 0"); } catch (Exception $e) { /* zaten var */ }
     // Araç geçmişi: yoklanan araç konumları burada birikir
     $pdo->exec("CREATE TABLE IF NOT EXISTS vehicle_points (
         id $id,
@@ -874,8 +875,9 @@ try {
         $ft = strtolower(trim((string)($body['fueltype'] ?? '')));
         if (!in_array($ft, ['benzin', 'dizel', 'lpg'], true)) $ft = '';
         $l100 = max(0.0, (float)($body['l100'] ?? 0));
-        $pdo->prepare('REPLACE INTO fuel_usage (code, device_id, day, km, liters, price, cost, fuel_type, l100, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$code, $deviceId, $day, $km, $liters, $price, $cost, $ft, $l100, time() * 1000]);
+        $avgSpeed = max(0.0, (float)($body['avgSpeed'] ?? 0));
+        $pdo->prepare('REPLACE INTO fuel_usage (code, device_id, day, km, liters, price, cost, fuel_type, l100, avg_speed, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$code, $deviceId, $day, $km, $liters, $price, $cost, $ft, $l100, $avgSpeed, time() * 1000]);
         out(['ok' => true]);
     }
 
@@ -890,15 +892,15 @@ try {
         if ($days > 92) $days = 92;
         $from = date('Y-m-d', strtotime("-" . ($days - 1) . " days"));
         if ($deviceId !== '') {
-            $st = $pdo->prepare('SELECT day, km, liters, price, cost, fuel_type, l100 FROM fuel_usage WHERE code = ? AND device_id = ? AND day >= ? ORDER BY day ASC');
+            $st = $pdo->prepare('SELECT day, km, liters, price, cost, fuel_type, l100, avg_speed FROM fuel_usage WHERE code = ? AND device_id = ? AND day >= ? ORDER BY day ASC');
             $st->execute([$code, $deviceId, $from]);
         } else {
-            $st = $pdo->prepare('SELECT day, km, liters, price, cost, fuel_type, l100 FROM fuel_usage WHERE code = ? AND day >= ? ORDER BY day ASC');
+            $st = $pdo->prepare('SELECT day, km, liters, price, cost, fuel_type, l100, avg_speed FROM fuel_usage WHERE code = ? AND day >= ? ORDER BY day ASC');
             $st->execute([$code, $from]);
         }
         $rows = [];
         foreach ($st->fetchAll() as $r) {
-            $rows[] = ['day' => $r['day'], 'km' => (float)$r['km'], 'liters' => (float)$r['liters'], 'price' => (float)$r['price'], 'cost' => (float)$r['cost'], 'fuelType' => (string)($r['fuel_type'] ?? ''), 'l100' => (float)($r['l100'] ?? 0)];
+            $rows[] = ['day' => $r['day'], 'km' => (float)$r['km'], 'liters' => (float)$r['liters'], 'price' => (float)$r['price'], 'cost' => (float)$r['cost'], 'fuelType' => (string)($r['fuel_type'] ?? ''), 'l100' => (float)($r['l100'] ?? 0), 'avgSpeed' => (float)($r['avg_speed'] ?? 0)];
         }
         out(['ok' => true, 'rows' => $rows]);
     }
