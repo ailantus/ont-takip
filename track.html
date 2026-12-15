@@ -270,13 +270,16 @@ async function refreshLatest(){
       if(hav(latestPos.lat,latestPos.lon,d.lat,d.lon) < 30){ d.lat=latestPos.lat; d.lon=latestPos.lon; }
     }
     let dispLat=d.lat, dispLon=d.lon;
-    if(d.moving && latestPos && d.gpsts && latestPos.gpsts && d.gpsts>latestPos.gpsts){
+    const spdNow=d.speed>300?d.speed/1000:d.speed;
+    if(d.moving && spdNow>=5 && latestPos && d.gpsts && latestPos.gpsts && d.gpsts>latestPos.gpsts){
       const dtSec=(d.gpsts-latestPos.gpsts)/1000;
       if(dtSec>=1 && dtSec<=300){
-        const ageSec=Math.min(Math.max(0,(Date.now()-d.gpsts)/1000),45);
+        const ageSec=Math.min(Math.max(0,(Date.now()-d.gpsts)/1000),15);
         if(ageSec>1){
           dispLat=d.lat+((d.lat-latestPos.lat)/dtSec)*ageSec*0.85;
           dispLon=d.lon+((d.lon-latestPos.lon)/dtSec)*ageSec*0.85;
+          const offM=hav(d.lat,d.lon,dispLat,dispLon);
+          if(offM>150){ const sc=150/offM; dispLat=d.lat+(dispLat-d.lat)*sc; dispLon=d.lon+(dispLon-d.lon)*sc; }
         }
       }
     }

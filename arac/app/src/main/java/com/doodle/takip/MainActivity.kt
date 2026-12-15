@@ -265,6 +265,7 @@ fun VehicleApp() {
     var vehicleMap by remember { mutableStateOf<Map<String, Friend>>(emptyMap()) }
     var phoneLoc by remember { mutableStateOf<TrackPoint?>(null) }
     val stablePending = remember { mutableMapOf<String, Int>() }
+    val acceptedPos = remember { mutableMapOf<String, Pair<Double, Double>>() }
     val lastRaw = remember { mutableMapOf<String, Triple<Double, Double, Long>>() }
     var nowTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -772,47 +773,61 @@ fun VehicleApp() {
                     f = fetchVehicle(entry)
                 }
                 if (f != null) {
-                    // Park halinde konum kilidi: 30 m altı titreşimleri ve tekil sıçramaları yoksay.
-                    // Gerçek yer değişimi peş peşe 3 örnekle (yaklaşık 9 sn) doğrulanırsa kabul edilir.
-                    val prev = vehicleMap[keyOf(entry)]
+                    // Park halinde konum kilidi: karşılaştırma her zaman son kabul edilen GERÇEK konuma göre.
+                    // (Tahmini konum vehicleMap'te tutulduğu için prev oradan alınmaz; alınırsa pin salınır.)
+                    val accKey = keyOf(entry)
+                    val accPrev = acceptedPos[accKey]
                     var f2 = f
                     val effMoving = f.vehicleMoving && f.vehicleSpeedKmh >= 1.0
-                    if (prev != null) {
+                    val fastMoving = f.vehicleMoving && f.vehicleSpeedKmh >= 5.0
+                    if (accPrev != null) {
                         val r = FloatArray(1)
-                        Location.distanceBetween(prev.lat, prev.lon, f.lat, f.lon, r)
+                        Location.distanceBetween(accPrev.first, accPrev.second, f.lat, f.lon, r)
                         if (!effMoving) {
                             if (r[0] < 30f) {
-                                f2 = f.copy(lat = prev.lat, lon = prev.lon)
-                                stablePending.remove(keyOf(entry))
+                                f2 = f.copy(lat = accPrev.first, lon = accPrev.second)
+                                stablePending.remove(accKey)
                             } else {
-                                val cnt = (stablePending[keyOf(entry)] ?: 0) + 1
-                                stablePending[keyOf(entry)] = cnt
+                                val cnt = (stablePending[accKey] ?: 0) + 1
+                                stablePending[accKey] = cnt
                                 if (cnt < 3) {
-                                    f2 = f.copy(lat = prev.lat, lon = prev.lon)
+                                    f2 = f.copy(lat = accPrev.first, lon = accPrev.second)
                                 } else {
-                                    stablePending.remove(keyOf(entry))
+                                    stablePending.remove(accKey)
+                                    acceptedPos[accKey] = Pair(f.lat, f.lon)
                                 }
                             }
                         } else {
-                            stablePending.remove(keyOf(entry))
-                            if (r[0] < 5f) f2 = f.copy(lat = prev.lat, lon = prev.lon)
-                        }
-                    }
-                    // Dead reckoning: paketler arası boşlukta son segment hızıyla ileriye tahmin et (geriden gelme hissini kaldırır)
-                    var f3 = f2
-                    val rawPrev = lastRaw[keyOf(entry)]
-                    if (effMoving && rawPrev != null && f.tsMs > rawPrev.third) {
-                        val dtSec = (f.tsMs - rawPrev.third) / 1000.0
-                        if (dtSec in 1.0..300.0) {
-                            val ageSec = ((System.currentTimeMillis() - f.tsMs) / 1000.0).coerceIn(0.0, 45.0)
-                            if (ageSec > 1.0) {
-                                val dLat = f.lat + ((f.lat - rawPrev.first) / dtSec) * ageSec * 0.85
-                                val dLon = f.lon + ((f.lon - rawPrev.second) / dtSec) * ageSec * 0.85
-                                f3 = f2.copy(lat = dLat, lon = dLon)
+                            stablePending.remove(accKey)
+                            if (r[0] < 5f) {
+                                f2 = f.copy(lat = accPrev.first, lon = accPrev.second)
+                            } else {
+                                acceptedPos[accKey] = Pair(f.lat, f.lon)
                             }
                         }
+                    } else {
+                        acceptedPos[accKey] = Pair(f.lat, f.lon)
                     }
-                    lastRaw[keyOf(entry)] = Triple(f.lat, f.lon, f.tsMs)
+                    // Dead reckoning: yalnızca taze pakette (≤15 sn) ve hız ≥5 km/sa ise, en fazla 150 m ileriye tahmin et.
+                    var f3 = f2
+                    val rawPrev = lastRaw[accKey]
+                    if (fastMoving && rawPrev != null && f.tsMs > rawPrev.third) {
+                        val dtSec = (f.tsMs - rawPrev.third) / 1000.0
+                        val ageSec = ((System.currentTimeMillis() - f.tsMs) / 1000.0).coerceIn(0.0, 15.0)
+                        if (dtSec in 1.0..300.0 && ageSec > 1.0) {
+                            var dLat = f.lat + ((f.lat - rawPrev.first) / dtSec) * ageSec * 0.85
+                            var dLon = f.lon + ((f.lon - rawPrev.second) / dtSec) * ageSec * 0.85
+                            val off = FloatArray(1)
+                            Location.distanceBetween(f.lat, f.lon, dLat, dLon, off)
+                            if (off[0] > 150f) {
+                                val sc = 150.0 / off[0].toDouble()
+                                dLat = f.lat + (dLat - f.lat) * sc
+                                dLon = f.lon + (dLon - f.lon) * sc
+                            }
+                            f3 = f2.copy(lat = dLat, lon = dLon)
+                        }
+                    }
+                    lastRaw[accKey] = Triple(f.lat, f.lon, f.tsMs)
                     vehicleMap = vehicleMap + (keyOf(entry) to f3)
                     try {
                         val lp = context.getSharedPreferences("ont_lastpos", Context.MODE_PRIVATE)

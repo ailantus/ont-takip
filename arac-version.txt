@@ -1,3 +1,3 @@
-40
-1.39
-ONT ARAÇ 1.39 — Konum düğmesi son konumu anında bulur
+41
+1.40
+ONT ARAÇ 1.40 — Konum ikonu kendi kendine gezmez (tahmin korumaları + gerçek konum kilidi)
