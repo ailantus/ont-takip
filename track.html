@@ -288,7 +288,7 @@ async function refreshLatest(){
       `<b>${effMoving?"🟢":"⚪"} 🚗 ${escapeHtml(vName)}</b><br>`+
       `${d.status? `<b>${escapeHtml(d.status)}</b> • `:""}${d.moving&&kmh>=1? Number(kmh).toFixed(1).replace(".",",")+" km/sa • ":""}${agoText(d.gpsts||d.ts)}${dist}<br>`+
       `${d.totalKm? "Toplam: "+fmtDist(d.totalKm*1000)+"<br>":""}`+
-      `${Number(d.lat).toFixed(7)}, ${Number(d.lon).toFixed(7)}`;
+      `${Number(d.lat).toFixed(7)}, ${Number(d.lon).toFixed(7)}${(d.gpsts && Date.now()-d.gpsts>120000)?`<br><span style="color:#b3261e;font-weight:700;">⚠️ Son konum paketi ${agoText(d.gpsts)} — yeni paket gelmiyor (kapalı alan/GPS sorunu olabilir)</span>`:""}`;
     const dir=$("dirBtn");
     if(d.lat&&d.lon){ dir.style.display=""; dir.href=`https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lon}`; }
     if(d.lat&&d.lon){

@@ -1143,6 +1143,7 @@ try {
         $stTxt = (string)$link['last_status'];
         if (strpos($stTxt, 'Kapalı') !== false || stripos($stTxt, 'ACC Off') !== false) { $effMoving = false; $effSpeed = 0.0; }
         $ignOut = (strpos($stTxt, 'Açık') !== false || stripos($stTxt, 'ACC On') !== false);
+        $staleSec = !empty($link['last_gps_ts']) ? (int)((time() * 1000 - (int)$link['last_gps_ts']) / 1000) : 999999;
         out([
             'ok' => true, 'linked' => true, 'deviceId' => $link['device_id'],
             'name' => $dispName,
@@ -1154,6 +1155,8 @@ try {
             'course' => (int)($link['last_course'] ?? 0),
             'moving' => $effMoving,
             'ignition' => $ignOut,
+            'staleSec' => $staleSec,
+            'stale' => $staleSec > 120,
             'parkMs' => (int)($link['last_park_ms'] ?? 0),
             'alarm' => (string)($link['last_alarm'] ?? ''),
             'gpsts' => (int)$link['last_gps_ts'],

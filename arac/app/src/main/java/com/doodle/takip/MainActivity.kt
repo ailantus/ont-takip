@@ -1016,6 +1016,9 @@ fun VehicleApp() {
                     if (distText.isNotEmpty()) append(" • $distText uzakta")
                 }
                 Text(info, fontSize = 13.sp, color = Color(0xFF6B6257))
+                if (v.tsMs > 0 && nowTick - v.tsMs > 120000) {
+                    Text("⚠️ Son konum paketi " + ageText(v.tsMs, nowTick) + " — cihaz yeni konum göndermiyor (kapalı alan/GPS sorunu olabilir). SMS menüsünden 'Konumu Sor' deneyin.", fontSize = 11.sp, color = Ui.Coral)
+                }
                 if (openCard) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("👤 $accountEmail", fontSize = 12.sp, color = Color(0xFF6B6257), modifier = Modifier.weight(1f))
