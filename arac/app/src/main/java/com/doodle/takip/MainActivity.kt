@@ -732,7 +732,11 @@ fun VehicleApp() {
             }
             val snapshotList = vehicles
             for (entry in snapshotList) {
-                val f = fetchVehicle(entry)
+                var f = fetchVehicle(entry)
+                if (f == null) {
+                    delay(600)
+                    f = fetchVehicle(entry)
+                }
                 if (f != null) {
                     // Park halinde konum kilidi: 30 m altı titreşimleri ve tekil sıçramaları yoksay.
                     // Gerçek yer değişimi peş peşe 3 örnekle (yaklaşık 9 sn) doğrulanırsa kabul edilir.
