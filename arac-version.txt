@@ -1,3 +1,3 @@
-24
-1.23
-ONT ARAÇ 1.23 — Konum kayararak ilerler, takılma yok
+25
+1.24
+ONT ARAÇ 1.24 — Hız yoksa araç park konumuna geçer

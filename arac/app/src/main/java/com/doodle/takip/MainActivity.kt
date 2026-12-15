@@ -681,7 +681,7 @@ fun VehicleApp() {
                     // Park halindeyken GPS titreşimini (10 m altı) yoksay: pin takılmasın
                     val prev = vehicleMap[keyOf(entry)]
                     var f2 = f
-                    if (prev != null && !f.vehicleMoving) {
+                    if (prev != null && (!f.vehicleMoving || f.vehicleSpeedKmh < 1.0)) {
                         val r = FloatArray(1)
                         Location.distanceBetween(prev.lat, prev.lon, f.lat, f.lon, r)
                         if (r[0] < 10f) f2 = f.copy(lat = prev.lat, lon = prev.lon)
@@ -761,8 +761,8 @@ fun VehicleApp() {
             val v = selectedFriend
             if (v != null) {
                 StatusChip(
-                    if (v.vehicleMoving && v.vehicleSpeedKmh > 0) "🟢 " + String.format(java.util.Locale("tr", "TR"), "%.1f", v.vehicleSpeedKmh) + " km/sa" else if (v.vehicleMoving) "🟢 Hareket" else "⚪ Parkta",
-                    if (v.vehicleMoving) Ui.Green else Color.White, Ui.Ink
+                    if (v.vehicleMoving && v.vehicleSpeedKmh >= 1.0) "🟢 " + String.format(java.util.Locale("tr", "TR"), "%.1f", v.vehicleSpeedKmh) + " km/sa" else "⚪ Parkta",
+                    if (v.vehicleMoving && v.vehicleSpeedKmh >= 1.0) Ui.Green else Color.White, Ui.Ink
                 )
             }
         }
@@ -791,7 +791,7 @@ fun VehicleApp() {
                             .padding(horizontal = 12.dp, vertical = 7.dp)
                     ) {
                         val vf = vehicleMap[keyOf(e)]
-                        val speedTxt = if (vf != null && vf.vehicleMoving && vf.vehicleSpeedKmh > 0) " • " + String.format(java.util.Locale("tr", "TR"), "%.1f", vf.vehicleSpeedKmh) + " km/sa" else ""
+                        val speedTxt = if (vf != null && vf.vehicleMoving && vf.vehicleSpeedKmh >= 1.0) " • " + String.format(java.util.Locale("tr", "TR"), "%.1f", vf.vehicleSpeedKmh) + " km/sa" else ""
                         Text("🚗 " + e.label.ifBlank { e.deviceId } + speedTxt, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ui.Ink, maxLines = 1)
                     }
                 }
@@ -812,7 +812,7 @@ fun VehicleApp() {
                 friends = vehicleMap.values.toList(),
                 focusPoint = focusPoint,
                 focusTick = focusTick,
-                focusZoom = if (selectedFriend?.vehicleMoving == true) 18.5 else 17.5
+                focusZoom = if (selectedFriend?.vehicleMoving == true && (selectedFriend?.vehicleSpeedKmh ?: 0.0) >= 1.0) 18.5 else 17.5
             )
             Column(
                 modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
@@ -884,7 +884,7 @@ fun VehicleApp() {
                 } ?: ""
                 val info = buildString {
                     if (v.vehicleStatus.isNotBlank()) append(v.vehicleStatus)
-                    if (v.vehicleMoving && v.vehicleSpeedKmh > 0) append(if (isNotEmpty()) " • " else "").append("${String.format(java.util.Locale("tr", "TR"), "%.1f", v.vehicleSpeedKmh)} km/sa")
+                    if (v.vehicleMoving && v.vehicleSpeedKmh >= 1.0) append(if (isNotEmpty()) " • " else "").append("${String.format(java.util.Locale("tr", "TR"), "%.1f", v.vehicleSpeedKmh)} km/sa")
                     if (v.vehicleTotalKm > 0) append(if (isNotEmpty()) " • " else "").append("Toplam ${formatDistance(v.vehicleTotalKm * 1000)}")
                     append(if (isNotEmpty()) " • " else "").append(lastSeenText(v.receivedMs))
                     if (distText.isNotEmpty()) append(" • $distText uzakta")

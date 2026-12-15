@@ -1040,14 +1040,16 @@ try {
                 }
                 if ($pos) {
                     $attrs = is_array($pos['attributes'] ?? null) ? $pos['attributes'] : [];
+                    $ignition = !empty($attrs['ignition']);
                     $kmh = (float)($pos['speed'] ?? 0) * 1.852;
-                    $moving = !empty($attrs['motion']) || $kmh > 2;
+                    if (!$ignition) $kmh = 0.0;
+                    $moving = $ignition && (!empty($attrs['motion']) || $kmh > 2);
                     $rec = [
                         'callat' => (float)$pos['latitude'],
                         'callon' => (float)$pos['longitude'],
                         'updatetime' => isset($pos['deviceTime']) ? (int)(strtotime((string)$pos['deviceTime']) * 1000) : $now,
                         'speed' => $kmh * 1000,
-                        'strstatusen' => !empty($attrs['ignition']) ? 'ACC Açık' : 'ACC Kapalı',
+                        'strstatusen' => $ignition ? 'ACC Açık' : 'ACC Kapalı',
                         'totaldistance' => (float)($attrs['totalDistance'] ?? 0),
                         'course' => (int)($pos['course'] ?? 0),
                         'moving' => $moving ? 1 : 0,
@@ -1112,16 +1114,20 @@ try {
         }
         $vnameTrim = trim((string)($link['vname'] ?? ''));
         $dispName = $vnameTrim !== '' ? '🚗 ' . $vnameTrim : '🚗 ' . $link['device_id'];
+        $effSpeed = (float)$link['last_speed'];
+        $effMoving = ((int)($link['last_moving'] ?? 0)) === 1;
+        $stTxt = (string)$link['last_status'];
+        if (strpos($stTxt, 'Kapalı') !== false || stripos($stTxt, 'ACC Off') !== false) { $effMoving = false; $effSpeed = 0.0; }
         out([
             'ok' => true, 'linked' => true, 'deviceId' => $link['device_id'],
             'name' => $dispName,
             'lat' => (float)$link['last_lat'], 'lon' => (float)$link['last_lon'],
             'acc' => isset($link['acc']) ? $link['acc'] : -1,
-            'speed' => (float)$link['last_speed'],
+            'speed' => $effSpeed,
             'status' => (string)$link['last_status'],
             'totalKm' => ((float)($link['last_total_m'] ?? 0)) / 1000.0,
             'course' => (int)($link['last_course'] ?? 0),
-            'moving' => ((int)($link['last_moving'] ?? 0)) === 1,
+            'moving' => $effMoving,
             'parkMs' => (int)($link['last_park_ms'] ?? 0),
             'alarm' => (string)($link['last_alarm'] ?? ''),
             'gpsts' => (int)$link['last_gps_ts'],
