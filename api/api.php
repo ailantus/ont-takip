@@ -153,6 +153,10 @@ function initSchema($pdo) {
     )");
     try { $pdo->exec("ALTER TABLE gps51_links ADD COLUMN fuel_type VARCHAR(16) NOT NULL DEFAULT ''"); } catch (Exception $e) { /* zaten var */ }
     try { $pdo->exec("ALTER TABLE gps51_links ADD COLUMN fuel_l100 REAL NOT NULL DEFAULT 0"); } catch (Exception $e) { /* zaten var */ }
+    try { $pdo->exec("ALTER TABLE gps51_links ADD COLUMN fence_lat DOUBLE NOT NULL DEFAULT 0"); } catch (Exception $e) { /* zaten var */ }
+    try { $pdo->exec("ALTER TABLE gps51_links ADD COLUMN fence_lon DOUBLE NOT NULL DEFAULT 0"); } catch (Exception $e) { /* zaten var */ }
+    try { $pdo->exec("ALTER TABLE gps51_links ADD COLUMN fence_radius INT NOT NULL DEFAULT 0"); } catch (Exception $e) { /* zaten var */ }
+    try { $pdo->exec("ALTER TABLE gps51_links ADD COLUMN fence_enabled INT NOT NULL DEFAULT 0"); } catch (Exception $e) { /* zaten var */ }
     $pdo->exec("CREATE TABLE IF NOT EXISTS fuel_prices_cache (
         city VARCHAR(32) PRIMARY KEY,
         benzin REAL NOT NULL DEFAULT 0,
@@ -832,11 +836,11 @@ try {
     if ($action === 'my_vehicles') {
         $me = authUser($pdo, $body);
         $code = normalizeCode((string)$me['my_code']);
-        $st = $pdo->prepare('SELECT device_id, source, vname, updated_at, fuel_type, fuel_l100 FROM gps51_links WHERE code = ? ORDER BY created_at ASC');
+        $st = $pdo->prepare('SELECT device_id, source, vname, updated_at, fuel_type, fuel_l100, fence_lat, fence_lon, fence_radius, fence_enabled FROM gps51_links WHERE code = ? ORDER BY created_at ASC');
         $st->execute([$code]);
         $vehicles = [];
         foreach ($st->fetchAll() as $r) {
-            $vehicles[] = ['deviceId' => $r['device_id'], 'source' => $r['source'] ?? 'gps51', 'name' => trim((string)($r['vname'] ?? '')), 'fuelType' => (string)($r['fuel_type'] ?? ''), 'fuelL100' => (float)($r['fuel_l100'] ?? 0)];
+            $vehicles[] = ['deviceId' => $r['device_id'], 'source' => $r['source'] ?? 'gps51', 'name' => trim((string)($r['vname'] ?? '')), 'fuelType' => (string)($r['fuel_type'] ?? ''), 'fuelL100' => (float)($r['fuel_l100'] ?? 0), 'fenceLat' => (float)($r['fence_lat'] ?? 0), 'fenceLon' => (float)($r['fence_lon'] ?? 0), 'fenceRadius' => (int)($r['fence_radius'] ?? 0), 'fenceEnabled' => ((int)($r['fence_enabled'] ?? 0)) === 1];
         }
         out(['ok' => true, 'linked' => !empty($vehicles), 'deviceId' => $vehicles[0]['deviceId'] ?? '', 'vehicles' => $vehicles]);
     }
@@ -846,11 +850,11 @@ try {
         $tc = codeFromToken($pdo, $body);
         if ($tc !== '') $code = $tc;
         if (strlen($code) < 4) err('Geçersiz kod');
-        $st = $pdo->prepare('SELECT device_id, source, vname, updated_at, fuel_type, fuel_l100 FROM gps51_links WHERE code = ? ORDER BY created_at ASC');
+        $st = $pdo->prepare('SELECT device_id, source, vname, updated_at, fuel_type, fuel_l100, fence_lat, fence_lon, fence_radius, fence_enabled FROM gps51_links WHERE code = ? ORDER BY created_at ASC');
         $st->execute([$code]);
         $vehicles = [];
         foreach ($st->fetchAll() as $r) {
-            $vehicles[] = ['deviceId' => $r['device_id'], 'source' => $r['source'] ?? 'gps51', 'name' => trim((string)($r['vname'] ?? '')), 'fuelType' => (string)($r['fuel_type'] ?? ''), 'fuelL100' => (float)($r['fuel_l100'] ?? 0)];
+            $vehicles[] = ['deviceId' => $r['device_id'], 'source' => $r['source'] ?? 'gps51', 'name' => trim((string)($r['vname'] ?? '')), 'fuelType' => (string)($r['fuel_type'] ?? ''), 'fuelL100' => (float)($r['fuel_l100'] ?? 0), 'fenceLat' => (float)($r['fence_lat'] ?? 0), 'fenceLon' => (float)($r['fence_lon'] ?? 0), 'fenceRadius' => (int)($r['fence_radius'] ?? 0), 'fenceEnabled' => ((int)($r['fence_enabled'] ?? 0)) === 1];
         }
         if (!$vehicles) out(['ok' => true, 'linked' => false, 'vehicles' => []]);
         out(['ok' => true, 'linked' => true, 'deviceId' => $vehicles[0]['deviceId'], 'source' => $vehicles[0]['source'], 'vehicles' => $vehicles]);
@@ -897,6 +901,24 @@ try {
             $rows[] = ['day' => $r['day'], 'km' => (float)$r['km'], 'liters' => (float)$r['liters'], 'price' => (float)$r['price'], 'cost' => (float)$r['cost'], 'fuelType' => (string)($r['fuel_type'] ?? ''), 'l100' => (float)($r['l100'] ?? 0)];
         }
         out(['ok' => true, 'rows' => $rows]);
+    }
+
+    if ($action === 'vehicle_fence_set') {
+        $code = normalizeCode($body['code'] ?? '');
+        $tc = codeFromToken($pdo, $body);
+        if ($tc !== '') $code = $tc;
+        $deviceId = substr(preg_replace('/[^a-zA-Z0-9\-]/', '', (string)($body['deviceid'] ?? '')), 0, 64);
+        $enabled = !empty($body['enabled']) ? 1 : 0;
+        $flat = (float)($body['lat'] ?? 0);
+        $flon = (float)($body['lon'] ?? 0);
+        $rad = (int)($body['radius'] ?? 0);
+        if ($rad < 50) $rad = 50;
+        if ($rad > 5000) $rad = 5000;
+        if (strlen($code) < 4 || $deviceId === '') err('Geçersiz istek');
+        if ($enabled && ($flat == 0.0 || $flon == 0.0)) err('Çember merkezi ayarlanmalı');
+        $pdo->prepare('UPDATE gps51_links SET fence_enabled = ?, fence_lat = ?, fence_lon = ?, fence_radius = ?, updated_at = ? WHERE code = ? AND device_id = ?')
+            ->execute([$enabled, $flat, $flon, $rad, time() * 1000, $code, $deviceId]);
+        out(['ok' => true, 'enabled' => $enabled === 1, 'radius' => $rad]);
     }
 
     if ($action === 'vehicle_fuel_set') {

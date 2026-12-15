@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.location.Location
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -71,6 +72,47 @@ object IgnitionWatcher {
     }
 }
 
+/** Çember (alan) izleme: araç yarıçap dışına çıkınca bildirim; geri girince sessizce yeniden hazır. */
+object GeofenceWatcher {
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("vehicle_watch", Context.MODE_PRIVATE)
+
+    fun seed(ctx: Context, deviceId: String, inside: Boolean) {
+        try { prefs(ctx).edit().putString("fence_$deviceId", if (inside) "in" else "out").apply() } catch (_: Exception) {}
+    }
+
+    fun check(ctx: Context, deviceId: String, plate: String, enabled: Boolean, cLat: Double, cLon: Double, radiusM: Int, vLat: Double, vLon: Double) {
+        if (!enabled || cLat == 0.0 || cLon == 0.0 || radiusM <= 0) return
+        try {
+            val res = FloatArray(1)
+            Location.distanceBetween(cLat, cLon, vLat, vLon, res)
+            val inside = res[0] <= radiusM.toFloat()
+            val p = prefs(ctx)
+            val key = "fence_$deviceId"
+            val prev = p.getString(key, null)
+            if (prev == null) {
+                p.edit().putString(key, if (inside) "in" else "out").apply()
+                return
+            }
+            if (prev == "in" && !inside) {
+                p.edit().putString(key, "out").apply()
+                IgnitionWatcher.ensureChannel(ctx)
+                val timeStr = SimpleDateFormat("HH:mm", Locale("tr", "TR")).format(Date())
+                val notif = NotificationCompat.Builder(ctx, IgnitionWatcher.CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                    .setContentTitle("🚨 Araç çemberden çıktı!")
+                    .setContentText("$plate • merkezden " + formatDistance(res[0].toDouble()) + " • $timeStr")
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setAutoCancel(true)
+                    .build()
+                try { NotificationManagerCompat.from(ctx).notify((deviceId + "fence").hashCode(), notif) } catch (_: Exception) {}
+            } else if (prev == "out" && inside) {
+                p.edit().putString(key, "in").apply()
+            }
+        } catch (_: Exception) {}
+    }
+}
+
+
 class VehicleWatchService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var running = false
@@ -124,6 +166,13 @@ class VehicleWatchService : Service() {
                             val ign = pos.optBoolean("ignition", statusTxt.contains("Açık") || statusTxt.contains("ACC On"))
                             val plate = pos.optString("name", o.optString("name", devId)).removePrefix("🚗 ").trim()
                             IgnitionWatcher.check(this, devId, plate.ifBlank { devId }, ign)
+                            GeofenceWatcher.check(
+                                this, devId, plate.ifBlank { devId },
+                                o.optBoolean("fenceEnabled", false),
+                                o.optDouble("fenceLat", 0.0), o.optDouble("fenceLon", 0.0),
+                                o.optInt("fenceRadius", 0),
+                                pos.optDouble("lat", 0.0), pos.optDouble("lon", 0.0)
+                            )
                         }
                     }
                 }

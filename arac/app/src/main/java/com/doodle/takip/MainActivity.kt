@@ -219,7 +219,11 @@ data class VehicleEntry(
     val label: String,
     val sim: String,
     val fuelType: String = "",
-    val fuelL100: Float = 0f
+    val fuelL100: Float = 0f,
+    val fenceLat: Double = 0.0,
+    val fenceLon: Double = 0.0,
+    val fenceRadius: Int = 0,
+    val fenceEnabled: Boolean = false
 )
 
 @Composable
@@ -237,7 +241,7 @@ fun VehicleApp() {
                 val c = o.optString("code", "")
                 val d = o.optString("deviceId", "")
                 if (c.isNotEmpty() && d.isNotEmpty()) {
-                    out.add(VehicleEntry(c, d, o.optString("label", d), o.optString("sim", ""), o.optString("fuelType", ""), o.optDouble("fuelL100", 0.0).toFloat()))
+                    out.add(VehicleEntry(c, d, o.optString("label", d), o.optString("sim", ""), o.optString("fuelType", ""), o.optDouble("fuelL100", 0.0).toFloat(), o.optDouble("fenceLat", 0.0), o.optDouble("fenceLon", 0.0), o.optInt("fenceRadius", 0), o.optBoolean("fenceEnabled", false)))
                 }
             }
         } catch (_: Exception) {}
@@ -262,6 +266,11 @@ fun VehicleApp() {
     var openFuel by remember { mutableStateOf(false) }
     var openCal by remember { mutableStateOf(false) }
     var openPlate by remember { mutableStateOf(false) }
+    var openFence by remember { mutableStateOf(false) }
+    var fenceEnabledSel by remember { mutableStateOf(false) }
+    var fenceRadiusSel by remember { mutableIntStateOf(500) }
+    var fenceLatSel by remember { mutableStateOf(0.0) }
+    var fenceLonSel by remember { mutableStateOf(0.0) }
     var historyId by remember { mutableStateOf<String?>(null) }
     var focusPoint by remember { mutableStateOf<TrackPoint?>(null) }
     var focusTick by remember { mutableIntStateOf(0) }
@@ -297,7 +306,7 @@ fun VehicleApp() {
         val arr = org.json.JSONArray()
         for (e in list) {
             arr.put(JSONObject().apply {
-                put("code", e.code); put("deviceId", e.deviceId); put("label", e.label); put("sim", e.sim); put("fuelType", e.fuelType); put("fuelL100", e.fuelL100.toDouble())
+                put("code", e.code); put("deviceId", e.deviceId); put("label", e.label); put("sim", e.sim); put("fuelType", e.fuelType); put("fuelL100", e.fuelL100.toDouble()); put("fenceLat", e.fenceLat); put("fenceLon", e.fenceLon); put("fenceRadius", e.fenceRadius); put("fenceEnabled", e.fenceEnabled)
             })
         }
         prefs.edit().putString("vehicles_json", arr.toString()).putString("sel_vehicle", sel).apply()
@@ -319,7 +328,7 @@ fun VehicleApp() {
                     if (devId.isBlank()) continue
                     val nm = o.optString("name", "")
                     val existingSim = vehicles.firstOrNull { it.deviceId == devId }?.sim ?: ""
-                    list.add(VehicleEntry(code.ifBlank { AccountSync.savedMyCode() }, devId, nm.ifBlank { devId }, existingSim.ifBlank { if (devId == "6028277000") "+905320540665" else "" }, o.optString("fuelType", ""), o.optDouble("fuelL100", 0.0).toFloat()))
+                    list.add(VehicleEntry(code.ifBlank { AccountSync.savedMyCode() }, devId, nm.ifBlank { devId }, existingSim.ifBlank { if (devId == "6028277000") "+905320540665" else "" }, o.optString("fuelType", ""), o.optDouble("fuelL100", 0.0).toFloat(), o.optDouble("fenceLat", 0.0), o.optDouble("fenceLon", 0.0), o.optInt("fenceRadius", 0), o.optBoolean("fenceEnabled", false)))
                 }
                 serverList = list
             }
@@ -338,7 +347,7 @@ fun VehicleApp() {
                     if (devId.isEmpty()) continue
                     if (merged.none { it.deviceId == devId }) {
                         val nm = o.optString("name", "")
-                        merged = merged + VehicleEntry(c, devId, nm.ifBlank { devId }, if (devId == "6028277000") "+905320540665" else "", o.optString("fuelType", ""), o.optDouble("fuelL100", 0.0).toFloat())
+                        merged = merged + VehicleEntry(c, devId, nm.ifBlank { devId }, if (devId == "6028277000") "+905320540665" else "", o.optString("fuelType", ""), o.optDouble("fuelL100", 0.0).toFloat(), o.optDouble("fenceLat", 0.0), o.optDouble("fenceLon", 0.0), o.optInt("fenceRadius", 0), o.optBoolean("fenceEnabled", false))
                     }
                 }
                 if (merged.size != vehicles.size) saveVehicles(merged, selectedKey.ifBlank { merged.firstOrNull()?.let { keyOf(it) } ?: "" })
@@ -541,6 +550,11 @@ fun VehicleApp() {
         openFuel = false
         openCal = false
         openPlate = false
+        openFence = false
+        fenceEnabledSel = selected?.fenceEnabled ?: false
+        fenceRadiusSel = if ((selected?.fenceRadius ?: 0) > 0) selected!!.fenceRadius else 500
+        fenceLatSel = selected?.fenceLat ?: 0.0
+        fenceLonSel = selected?.fenceLon ?: 0.0
         val nowC = java.util.Calendar.getInstance()
         calYear = nowC.get(java.util.Calendar.YEAR); calMonth = nowC.get(java.util.Calendar.MONTH)
         calDayKm = emptyMap()
@@ -691,6 +705,7 @@ fun VehicleApp() {
                     }
                     vehicleMap = vehicleMap + (keyOf(entry) to f2)
                     IgnitionWatcher.check(context, entry.deviceId, entry.label.ifBlank { entry.deviceId }, f2.vehicleIgnition)
+                    GeofenceWatcher.check(context, entry.deviceId, entry.label.ifBlank { entry.deviceId }, entry.fenceEnabled, entry.fenceLat, entry.fenceLon, entry.fenceRadius, f2.lat, f2.lon)
                     // Araba konumu hep ortalı: her güncellemede seçili araca ortala (rota görünümünde değilse)
                     if (historyId == null && selected != null && keyOf(entry) == keyOf(selected)) {
                         val fp = focusPoint
@@ -825,7 +840,9 @@ fun VehicleApp() {
                 friends = vehicleMap.values.toList(),
                 focusPoint = focusPoint,
                 focusTick = focusTick,
-                focusZoom = if (selectedFriend?.vehicleMoving == true && (selectedFriend?.vehicleSpeedKmh ?: 0.0) >= 1.0) 18.5 else 17.5
+                focusZoom = if (selectedFriend?.vehicleMoving == true && (selectedFriend?.vehicleSpeedKmh ?: 0.0) >= 1.0) 18.5 else 17.5,
+                fenceCenter = selected?.takeIf { it.fenceEnabled && it.fenceLat != 0.0 }?.let { org.osmdroid.util.GeoPoint(it.fenceLat, it.fenceLon) },
+                fenceRadiusM = (selected?.fenceRadius ?: 0).toDouble()
             )
             Column(
                 modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
@@ -1169,6 +1186,64 @@ fun VehicleApp() {
                             }
                         }
                     }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { openFence = !openFence },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("🛡️ Çember (Alan)", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ui.Ink, modifier = Modifier.weight(1f))
+                        Text("⚙", modifier = Modifier.rotate(if (openFence) 45f else 0f), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    if (openFence) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SketchButton("Çember Kapalı", if (!fenceEnabledSel) Ui.Blue else Color.White, if (!fenceEnabledSel) Color.White else Ui.Ink, modifier = Modifier.weight(1f), fontSize = 12, heightDp = 40) { fenceEnabledSel = false }
+                            SketchButton("Çember Açık", if (fenceEnabledSel) Ui.Blue else Color.White, if (fenceEnabledSel) Color.White else Ui.Ink, modifier = Modifier.weight(1f), fontSize = 12, heightDp = 40) { fenceEnabledSel = true }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SketchButton("−", Color.White, modifier = Modifier.width(48.dp), fontSize = 18, heightDp = 40) { fenceRadiusSel = (fenceRadiusSel - 50).coerceAtLeast(50) }
+                            Text("$fenceRadiusSel m", modifier = Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Ink)
+                            SketchButton("+", Color.White, modifier = Modifier.width(48.dp), fontSize = 18, heightDp = 40) { fenceRadiusSel = (fenceRadiusSel + 50).coerceAtMost(5000) }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        SketchButton("📍 Merkezi Araç Konumu Yap", Color.White, modifier = Modifier.fillMaxWidth(), fontSize = 13, heightDp = 42) {
+                            fenceLatSel = v.lat; fenceLonSel = v.lon
+                            Toast.makeText(context, "Merkez araç konumuna ayarlandı", Toast.LENGTH_SHORT).show()
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        SketchButton("Çemberi Kaydet", Ui.Green, modifier = Modifier.fillMaxWidth(), fontSize = 13, heightDp = 42) {
+                            if (fenceEnabledSel && (fenceLatSel == 0.0 || fenceLonSel == 0.0)) {
+                                Toast.makeText(context, "Önce merkezi araç konumu yapın", Toast.LENGTH_LONG).show()
+                            } else {
+                                scope.launch {
+                                    try {
+                                        AccountSync.dbPostAuth("vehicle_fence_set", JSONObject().apply {
+                                            put("code", entry.code); put("deviceid", entry.deviceId); put("enabled", fenceEnabledSel); put("lat", fenceLatSel); put("lon", fenceLonSel); put("radius", fenceRadiusSel)
+                                        })
+                                        val updated = vehicles.map { if (keyOf(it) == keyOf(entry)) it.copy(fenceEnabled = fenceEnabledSel, fenceLat = fenceLatSel, fenceLon = fenceLonSel, fenceRadius = fenceRadiusSel) else it }
+                                        saveVehicles(updated, keyOf(entry))
+                                        val rr2 = FloatArray(1)
+                                        Location.distanceBetween(fenceLatSel, fenceLonSel, v.lat, v.lon, rr2)
+                                        GeofenceWatcher.seed(context, entry.deviceId, rr2[0] <= fenceRadiusSel.toFloat())
+                                        openFence = false
+                                        Toast.makeText(context, "🛡️ Çember kaydedildi", Toast.LENGTH_SHORT).show()
+                                    } catch (e: Exception) {
+                                        Toast.makeText(context, "Kaydedilemedi: ${e.message}", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            }
+                        }
+                        if (fenceLatSel != 0.0 && fenceLonSel != 0.0) {
+                            val rr = FloatArray(1)
+                            Location.distanceBetween(fenceLatSel, fenceLonSel, v.lat, v.lon, rr)
+                            val insideNow = rr[0] <= fenceRadiusSel.toFloat()
+                            val statusTxt = if (!fenceEnabledSel) "Çember kapalı" else if (insideNow) "🟢 Araç çemberin içinde" else "🔴 Araç çemberin dışında!"
+                            Text("$statusTxt • merkezden " + formatDistance(rr[0].toDouble()), fontSize = 12.sp, color = Color(0xFF6B6257))
+                            Text("Merkez: ${fmtCoord(fenceLatSel)}, ${fmtCoord(fenceLonSel)} • Yarıçap: $fenceRadiusSel m", fontSize = 10.sp, color = Color(0xFF8A7F6B))
+                        } else {
+                            Text("Merkez ayarlı değil — araç konumunu merkez yapın.", fontSize = 12.sp, color = Color(0xFF8A7F6B))
+                        }
                     }
                 }
             }

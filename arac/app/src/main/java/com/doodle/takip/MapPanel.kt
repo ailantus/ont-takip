@@ -113,7 +113,8 @@ class MapRefs(
     val currentMarker: Marker,
     val friendMarkers: MutableMap<String, Marker> = mutableMapOf(),
     val animators: MutableMap<String, android.animation.ValueAnimator> = mutableMapOf(),
-    val animTargets: MutableMap<String, GeoPoint> = mutableMapOf()
+    val animTargets: MutableMap<String, GeoPoint> = mutableMapOf(),
+    val fenceCircle: org.osmdroid.views.overlay.Polygon
 )
 
 private val FriendPalette = listOf(
@@ -141,7 +142,9 @@ fun DoodleMap(
     friends: List<Friend> = emptyList(),
     focusPoint: TrackPoint? = null,
     focusTick: Int = 0,
-    focusZoom: Double = 17.5
+    focusZoom: Double = 17.5,
+    fenceCenter: GeoPoint? = null,
+    fenceRadiusM: Double = 0.0
 ) {
     val context = LocalContext.current
     // Snapshot state yerine düz tutucular: AndroidView update bloğu içinde state yazmak
@@ -265,7 +268,15 @@ fun DoodleMap(
             mv.overlayManager.add(endMarker)
             mv.overlayManager.add(currentMarker)
 
-            refsHolder.refs = MapRefs(mv, haloLine, doodleLine, startMarker, endMarker, currentMarker)
+            val fenceCircle = org.osmdroid.views.overlay.Polygon(mv).apply {
+                setFillColor(Color.argb(38, 255, 107, 107))
+                setStrokeColor(DoodleColors.CORAL)
+                setStrokeWidth(3f * density)
+                setVisible(false)
+            }
+            mv.overlayManager.add(fenceCircle)
+
+            refsHolder.refs = MapRefs(mv, haloLine, doodleLine, startMarker, endMarker, currentMarker, fenceCircle = fenceCircle)
             container
         },
         update = { _ ->
@@ -361,6 +372,12 @@ fun DoodleMap(
                     r.animTargets.remove(id)
                     r.friendMarkers.remove(id)?.let { mv.overlayManager.remove(it) }
                 }
+            }
+
+            // Çember (alan) gösterimi
+            r.fenceCircle.setVisible(fenceCenter != null && fenceRadiusM > 0)
+            if (fenceCenter != null && fenceRadiusM > 0) {
+                r.fenceCircle.setPoints(org.osmdroid.views.overlay.Polygon.pointsAsCircle(fenceCenter, fenceRadiusM))
             }
 
             val focusPending = focusTick != viewHolder.lastFocusTick && focusTick > 0
