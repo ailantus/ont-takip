@@ -1221,7 +1221,7 @@ try {
                         if (!is_array($pos) || !isset($pos['latitude'], $pos['longitude'])) continue;
                         $ts = isset($pos['deviceTime']) ? (int)(strtotime((string)$pos['deviceTime']) * 1000) : 0;
                         if ($ts > 0 && ($ts < $begin || $ts > $end)) continue;
-                        $pts[] = [(float)$pos['latitude'], (float)$pos['longitude'], $ts, (float)($pos['speed'] ?? 0) * 1852];
+                        $pts[] = [(float)$pos['latitude'], (float)$pos['longitude'], $ts, (float)($pos['speed'] ?? 0) * 0.514444];
                     }
                     usort($pts, function ($a, $b) { return $a[2] <=> $b[2]; });
                     return $pts;

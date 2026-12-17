@@ -1,3 +1,3 @@
-44
-1.43
-ONT ARAÇ 1.43 — Kontak kapalıyken 5 dk'da bir konum raporu + bayatlık esigi 420 sn
+45
+1.44
+ONT ARAÇ 1.44 — Yakıt özeti taze takvimle güncellenir (gün içi kısmi kayıt düzeltildi), hız birimi düzeltildi

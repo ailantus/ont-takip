@@ -389,22 +389,19 @@ function renderFuelInfo(){
     const cutoff=calKey(new Date(Date.now()-6*86400000));
     const monthPrefix=todayKey.slice(0,7);
     let t={km:0,l:0,c:0,h:0}, w={km:0,l:0,c:0,h:0}, m={km:0,l:0,c:0,h:0};
-    if(fuelUsage.length){
-      for(const r of fuelUsage){
-        const hrs=r.avgSpeed>0?r.km/r.avgSpeed:0;
-        if(r.day===todayKey){ t.km+=r.km; t.l+=r.liters; t.c+=r.cost; t.h+=hrs; }
-        if(r.day>=cutoff){ w.km+=r.km; w.l+=r.liters; w.c+=r.cost; w.h+=hrs; }
-        if(r.day.startsWith(monthPrefix)){ m.km+=r.km; m.l+=r.liters; m.c+=r.cost; m.h+=hrs; }
+    {
+      const byDay={};
+      for(const r of fuelUsage){ if(r.day) byDay[r.day]={km:r.km,l:r.liters,c:r.cost,avg:r.avgSpeed||0}; }
+      for(const [day,meters] of Object.entries(calDayKm)){
+        const km=meters/1000, l=km*l100/100;
+        byDay[day]={km,l,c:l*price,avg:calDayAvg[day]||0};
       }
-    }else{
-      const tKm=(calDayKm[todayKey]||0)/1000;
-      let wKm=0; for(const [day,meters] of Object.entries(calDayKm)){ if(day>=cutoff) wKm+=meters/1000; }
-      const mKm=Object.values(calDayKm).reduce((a,b)=>a+b,0)/1000;
-      const conv=(km,avg)=>({km,l:km*l100/100,c:km*l100/100*price,h:avg>0?km/avg:0});
-      const wAvg=(days)=>{ let tk=0,th=0; for(const d of days){ const a=calDayAvg[d]||0, km2=(calDayKm[d]||0)/1000; if(a>0&&km2>0){ tk+=km2; th+=km2/a; } } return th>0?tk/th:0; };
-      t=conv(tKm,calDayAvg[todayKey]||0);
-      w=conv(wKm,wAvg(Object.keys(calDayKm).filter(d=>d>=cutoff)));
-      m=conv(mKm,wAvg(Object.keys(calDayKm)));
+      for(const [day,v] of Object.entries(byDay)){
+        const hrs=(v.avg>0&&v.km>0)?v.km/v.avg:0;
+        if(day===todayKey){ t.km+=v.km; t.l+=v.l; t.c+=v.c; t.h+=hrs; }
+        if(day>=cutoff){ w.km+=v.km; w.l+=v.l; w.c+=v.c; w.h+=hrs; }
+        if(day.startsWith(monthPrefix)){ m.km+=v.km; m.l+=v.l; m.c+=v.c; m.h+=hrs; }
+      }
     }
     const line=(label,x)=>x.km>0?`\n${label} ${nf1.format(x.km)} km • ${nf1.format(x.l)} L ≈ ₺${nf0.format(x.c)}${x.h>0?" • ort. "+nf1.format(x.km/x.h)+" km/sa":""}`:"";
     out+=line("Bugün",t)+line("Son 7 gün",w)+line("Bu ay",m);

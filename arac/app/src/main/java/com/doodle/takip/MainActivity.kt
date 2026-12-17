@@ -1221,7 +1221,7 @@ fun VehicleApp() {
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(
-                        modifier = Modifier.fillMaxWidth().clickable { openFuel = !openFuel },
+                        modifier = Modifier.fillMaxWidth().clickable { val openingFuel = !openFuel; openFuel = openingFuel; if (openingFuel) scope.launch { loadCalMonth(entry) } },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("⛽ Yakıt", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ui.Ink, modifier = Modifier.weight(1f))
@@ -1297,22 +1297,36 @@ fun VehicleApp() {
                                     if (avgKmh > 0) line += " • ort. " + String.format(tr, "%.1f", avgKmh) + " km/sa"
                                     return line
                                 }
-                                if (fuelUsage.isNotEmpty()) {
+                                if (fuelUsage.isNotEmpty() || calDayKm.isNotEmpty()) {
+                                    val byDay = mutableMapOf<String, Triple<Float, Double, Double>>()
+                                    val avgByDay = mutableMapOf<String, Double>()
+                                    for (row in fuelUsage) {
+                                        val day = row.optString("day", "")
+                                        if (day.isBlank()) continue
+                                        byDay[day] = Triple(row.optDouble("km", 0.0).toFloat(), row.optDouble("liters", 0.0), row.optDouble("cost", 0.0))
+                                        val aStored = row.optDouble("avgSpeed", 0.0)
+                                        if (aStored > 0) avgByDay[day] = aStored
+                                    }
+                                    // Taze takvim degerleri kayitli satirlarin ustune yazilir (gun ici surusler aninda yansir)
+                                    for ((day, meters) in calDayKm) {
+                                        val kmD = meters / 1000.0
+                                        val litersD = kmD * l100v / 100.0
+                                        byDay[day] = Triple(kmD.toFloat(), litersD, litersD * price)
+                                        val aD = (calDayAvg[day] ?: 0f).toDouble()
+                                        if (aD > 0) avgByDay[day] = aD
+                                    }
                                     var tKm = 0f; var tL = 0.0; var tC = 0.0; var tH = 0.0
                                     var wKm = 0f; var wL = 0.0; var wC = 0.0; var wH = 0.0
                                     var mKm = 0f; var mL = 0.0; var mC = 0.0; var mH = 0.0
                                     val cutoffKey = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() - 6L * 86400000L))
                                     val monthPrefix = todayKey2.take(7)
-                                    for (row in fuelUsage) {
-                                        val day = row.optString("day", "")
-                                        val km = row.optDouble("km", 0.0).toFloat()
-                                        val liters = row.optDouble("liters", 0.0)
-                                        val cost = row.optDouble("cost", 0.0)
+                                    for ((day, vals) in byDay) {
+                                        val km = vals.first; val liters = vals.second; val cost = vals.third
                                         if (day == todayKey2) { tKm += km; tL += liters; tC += cost }
                                         if (day >= cutoffKey) { wKm += km; wL += liters; wC += cost }
                                         if (day.startsWith(monthPrefix)) { mKm += km; mL += liters; mC += cost }
-                                        val avgR = row.optDouble("avgSpeed", 0.0)
-                                        if (avgR > 0) {
+                                        val avgR = avgByDay[day] ?: 0.0
+                                        if (avgR > 0 && km > 0f) {
                                             val hrs = km / avgR
                                             if (day == todayKey2) tH += hrs
                                             if (day >= cutoffKey) wH += hrs
@@ -1322,26 +1336,6 @@ fun VehicleApp() {
                                     usageLine("Bugün", tKm, tL, tC, if (tH > 0) tKm / tH else 0.0)?.let { infoStr += it }
                                     usageLine("Son 7 gün", wKm, wL, wC, if (wH > 0) wKm / wH else 0.0)?.let { infoStr += it }
                                     usageLine("Bu ay", mKm, mL, mC, if (mH > 0) mKm / mH else 0.0)?.let { infoStr += it }
-                                } else {
-                                    val todayKm = (calDayKm[todayKey2] ?: 0f) / 1000f
-                                    val monthKm = calDayKm.values.sum() / 1000f
-                                    var weekKm = 0f
-                                    val cutoffKey2 = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() - 6L * 86400000L))
-                                    for ((day, meters) in calDayKm) {
-                                        if (day >= cutoffKey2) weekKm += meters / 1000f
-                                    }
-                                    fun wAvgFor(days: Collection<String>): Double {
-                                        var totKm = 0.0; var totH = 0.0
-                                        for (dayK in days) {
-                                            val avgD = (calDayAvg[dayK] ?: 0f).toDouble()
-                                            val kmD = (calDayKm[dayK] ?: 0f) / 1000.0
-                                            if (avgD > 0 && kmD > 0) { totKm += kmD; totH += kmD / avgD }
-                                        }
-                                        return if (totH > 0) totKm / totH else 0.0
-                                    }
-                                    usageLine("Bugün", todayKm, (todayKm * l100v / 100f).toDouble(), (todayKm * l100v / 100f * price).toDouble(), (calDayAvg[todayKey2] ?: 0f).toDouble())?.let { infoStr += it }
-                                    usageLine("Son 7 gün", weekKm, (weekKm * l100v / 100f).toDouble(), (weekKm * l100v / 100f * price).toDouble(), wAvgFor(calDayKm.keys.filter { it >= cutoffKey2 }))?.let { infoStr += it }
-                                    if (monthKm > todayKm) usageLine("Bu ay", monthKm, (monthKm * l100v / 100f).toDouble(), (monthKm * l100v / 100f * price).toDouble(), wAvgFor(calDayKm.keys))?.let { infoStr += it }
                                 }
                                 Text(infoStr, fontSize = 12.sp, color = Color(0xFF6B6257))
                                 val fetchedAt = fp.optLong("fetchedAt", 0L)
