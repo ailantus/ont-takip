@@ -361,7 +361,7 @@ async function syncFuelUsage(){
   try{
     for(const [day,meters] of entries){
       const km=meters/1000, liters=km*l100/100;
-      await api("fuel_usage_save",{code,deviceid:selectedDeviceId,day,km,liters,price,cost:liters*price,fueltype:ft,l100,avgSpeed:calDayAvg[day]||0});
+      await api("fuel_usage_save",{code,deviceid:selectedDeviceId,day,km,liters,price,cost:liters*price,fueltype:ft,l100,avgSpeed:calDayAvg[day]||0,city:"istanbul-avrupa"});
     }
     await fetchFuelUsage();
   }catch(e){}
@@ -391,10 +391,11 @@ function renderFuelInfo(){
     let t={km:0,l:0,c:0,h:0}, w={km:0,l:0,c:0,h:0}, m={km:0,l:0,c:0,h:0};
     {
       const byDay={};
-      for(const r of fuelUsage){ if(r.day) byDay[r.day]={km:r.km,l:r.liters,c:r.cost,avg:r.avgSpeed||0}; }
+      for(const r of fuelUsage){ if(r.day) byDay[r.day]={km:r.km,l:r.liters,c:r.cost,avg:r.avgSpeed||0,price:r.price||0}; }
       for(const [day,meters] of Object.entries(calDayKm)){
         const km=meters/1000, l=km*l100/100;
-        byDay[day]={km,l,c:l*price,avg:calDayAvg[day]||0};
+        const p=(byDay[day]&&byDay[day].price>0)?byDay[day].price:price;
+        byDay[day]={km,l,c:l*p,avg:calDayAvg[day]||0,price:p};
       }
       for(const [day,v] of Object.entries(byDay)){
         const hrs=(v.avg>0&&v.km>0)?v.km/v.avg:0;

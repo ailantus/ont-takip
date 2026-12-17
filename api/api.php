@@ -164,6 +164,15 @@ function initSchema($pdo) {
         lpg REAL NOT NULL DEFAULT 0,
         fetched_at BIGINT NOT NULL DEFAULT 0
     )");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS fuel_price_history (
+        city VARCHAR(32) NOT NULL DEFAULT '',
+        day VARCHAR(10) NOT NULL DEFAULT '',
+        benzin REAL NOT NULL DEFAULT 0,
+        dizel REAL NOT NULL DEFAULT 0,
+        lpg REAL NOT NULL DEFAULT 0,
+        fetched_at BIGINT NOT NULL DEFAULT 0,
+        PRIMARY KEY (city, day)
+    )");
     $pdo->exec("CREATE TABLE IF NOT EXISTS fuel_usage (
         code VARCHAR(32) NOT NULL DEFAULT '',
         device_id VARCHAR(64) NOT NULL DEFAULT '',
@@ -876,8 +885,28 @@ try {
         if (!in_array($ft, ['benzin', 'dizel', 'lpg'], true)) $ft = '';
         $l100 = max(0.0, (float)($body['l100'] ?? 0));
         $avgSpeed = max(0.0, (float)($body['avgSpeed'] ?? 0));
+        $city = strtolower(trim((string)($body['city'] ?? 'istanbul-avrupa')));
+        if (!in_array($city, ['istanbul-avrupa', 'istanbul-anadolu', 'ankara', 'izmir'], true)) $city = 'istanbul-avrupa';
+        $effPrice = $price; $effType = $ft;
+        try {
+            $stx = $pdo->prepare('SELECT price, fuel_type FROM fuel_usage WHERE code = ? AND device_id = ? AND day = ? LIMIT 1');
+            $stx->execute([$code, $deviceId, $day]);
+            $ex = $stx->fetch();
+            if ($ex && (float)$ex['price'] > 0) {
+                // Kayit var: o gunun fiyati ve turu korunur (fiyat degisse de ezilmez)
+                $effPrice = (float)$ex['price'];
+                if (($ex['fuel_type'] ?? '') !== '') $effType = (string)$ex['fuel_type'];
+            } else {
+                // Kayit yok: gunluk fiyat gecmisinden o gunun fiyati
+                $sth = $pdo->prepare('SELECT benzin, dizel, lpg FROM fuel_price_history WHERE city = ? AND day = ? LIMIT 1');
+                $sth->execute([$city, $day]);
+                $h = $sth->fetch();
+                if ($h && $ft !== '' && isset($h[$ft]) && (float)$h[$ft] > 0) $effPrice = (float)$h[$ft];
+            }
+        } catch (Exception $e) { /* yedek: gelen fiyat */ }
+        $cost = $liters * $effPrice;
         $pdo->prepare('REPLACE INTO fuel_usage (code, device_id, day, km, liters, price, cost, fuel_type, l100, avg_speed, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$code, $deviceId, $day, $km, $liters, $price, $cost, $ft, $l100, $avgSpeed, time() * 1000]);
+            ->execute([$code, $deviceId, $day, $km, $liters, $effPrice, $cost, $effType, $l100, $avgSpeed, time() * 1000]);
         out(['ok' => true]);
     }
 
@@ -977,6 +1006,12 @@ try {
             }
         }
         if (!$cache) err('Petrol Ofisi fiyatları alınamadı');
+        // Gunun fiyatini gecmise kaydet: eski gunler bu fiyattan saklanir, sonra degisirse geriye donuk ezilmez
+        try {
+            $dayIst = (new DateTime('now', new DateTimeZone('Europe/Istanbul')))->format('Y-m-d');
+            $pdo->prepare('INSERT INTO fuel_price_history (city, day, benzin, dizel, lpg, fetched_at) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE benzin = VALUES(benzin), dizel = VALUES(dizel), lpg = VALUES(lpg), fetched_at = VALUES(fetched_at)')
+                ->execute([$cityKey, $dayIst, (float)$cache['benzin'], (float)$cache['dizel'], (float)$cache['lpg'], $now]);
+        } catch (Exception $e) { /* gecmis yok say */ }
         out(['ok' => true, 'city' => $cityKey, 'cityLabel' => $label, 'benzin' => (float)$cache['benzin'], 'dizel' => (float)$cache['dizel'], 'lpg' => (float)$cache['lpg'], 'fetchedAt' => (int)$cache['fetched_at'], 'source' => 'Petrol Ofisi']);
     }
 

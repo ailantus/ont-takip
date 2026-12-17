@@ -491,7 +491,7 @@ fun VehicleApp() {
                     AccountSync.dbPostAuth("fuel_usage_save", JSONObject().apply {
                         put("code", entry.code); put("deviceid", entry.deviceId); put("day", day)
                         put("km", km); put("liters", liters); put("price", price); put("cost", liters * price)
-                        put("fueltype", ft); put("l100", l100.toDouble()); put("avgSpeed", (avgSnapshot[day] ?: 0f).toDouble())
+                        put("fueltype", ft); put("l100", l100.toDouble()); put("avgSpeed", (avgSnapshot[day] ?: 0f).toDouble()); put("city", "istanbul-avrupa")
                     })
                 }
                 fetchFuelUsage(entry)
@@ -1300,18 +1300,22 @@ fun VehicleApp() {
                                 if (fuelUsage.isNotEmpty() || calDayKm.isNotEmpty()) {
                                     val byDay = mutableMapOf<String, Triple<Float, Double, Double>>()
                                     val avgByDay = mutableMapOf<String, Double>()
+                                    val priceByDay = mutableMapOf<String, Double>()
                                     for (row in fuelUsage) {
                                         val day = row.optString("day", "")
                                         if (day.isBlank()) continue
                                         byDay[day] = Triple(row.optDouble("km", 0.0).toFloat(), row.optDouble("liters", 0.0), row.optDouble("cost", 0.0))
                                         val aStored = row.optDouble("avgSpeed", 0.0)
                                         if (aStored > 0) avgByDay[day] = aStored
+                                        val pStored = row.optDouble("price", 0.0)
+                                        if (pStored > 0) priceByDay[day] = pStored
                                     }
                                     // Taze takvim degerleri kayitli satirlarin ustune yazilir (gun ici surusler aninda yansir)
                                     for ((day, meters) in calDayKm) {
                                         val kmD = meters / 1000.0
                                         val litersD = kmD * l100v / 100.0
-                                        byDay[day] = Triple(kmD.toFloat(), litersD, litersD * price)
+                                        val dayPrice = priceByDay[day] ?: price
+                                        byDay[day] = Triple(kmD.toFloat(), litersD, litersD * dayPrice)
                                         val aD = (calDayAvg[day] ?: 0f).toDouble()
                                         if (aD > 0) avgByDay[day] = aD
                                     }
